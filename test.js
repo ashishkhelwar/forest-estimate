@@ -32,6 +32,23 @@ assert(Math.abs(e.years[12].total - 145708) <= 3, "letter 3355 year 13: " + e.ye
 assert(Math.abs(e.years[19].total - 177582) <= 3, "letter 3355 year 20: " + e.years[19].total);
 assert.equal(e.years[19].fy, "2045-46");
 
+// 2b. Sanctioned first-year estimates of 01.10.2026, rebuilt by entering each site's own quantities and rates.
+const row = t => { const i = N.campa.years[0].findIndex(r => r.d?.includes(t)); assert(i > 0, t); return "0." + i; };
+const year1 = (area, fence, edits) => estimate(N, { model: "campa", area, density: 1000, fence, wage: 363, esc: 5, fy: 2026, ny: 1, ov: Object.fromEntries(Object.entries(edits).map(([t, v]) => [row(t), v])) }).years[0].total;
+const on = (q, r) => ({ off: false, ...(q && { q }), ...(r && { r }) });
+const five = year1(5, 1440, { "इनेमल": { q: 230.4 }, "ठूंठ ड्रेसिंग – 20": { q: 1.0985 }, "क्षेत्र की सफाई": { q: 2 }, "मिट्टी परीक्षण": { off: true }, "उपजाऊ मिट्टी": { q: 160, r: 325 },
+  "Invasive": on(2), "झाड़ियों": on(1), "स्टैगर्ड": on(5, 2090.8), "रेसिस्टिविटी": on(), "बोरवेल": on(), "पंप स्थापना": on(1, 250000) });
+assert(Math.abs(five - 1860759) <= 3, "5 ha site: " + five);
+// 32 ha: the sanctioned sheet adds up to 1,15,98,117 but prices plants at Rs 6 each and staking for 1,000 pits only; both corrected here.
+const big = year1(32, 3689, { "सीमेंट कांक्रीट": { q: 60.89, r: 4550 }, "क्षेत्र की सफाई": { q: 10 }, "मिट्टी परीक्षण": { r: 6400 }, "गड्ढा खुदाई": { r: 12 }, "उपजाऊ मिट्टी": { q: 3456, r: 350 }, "अग्नि सुरक्षा": { q: 12800 }, "साइनबोर्ड": { r: 15000 },
+  "Invasive": on(8.8), "झाड़ियों": on(5.6), "स्टैगर्ड": on(), "रेसिस्टिविटी": on(3), "बोरवेल": on(3), "पंप स्थापना": on(3, 485000), "प्रशिक्षण": on(0, 3300), "आस्था": on(1, 2829654) });
+assert(Math.abs(big - (11598117 + (836352 - 230400) + (40656 - 1271))) <= 3, "32 ha site: " + big);
+// 1.4 ha: years 5 to 9 as sanctioned, to the rupee.
+assert.deepEqual(estimate(N, { ...st, area: 1.4, fence: 440, ov: {} }).years.slice(4, 9).map(y => y.total), [25219, 26270, 24591, 25537, 26482]);
+// Optional heads cost nothing and leave no heading behind until added.
+const plain = estimate(N, { ...st, area: 10, fence: 0, ov: {} }).years[0].rows;
+assert(plain.filter(r => r.opt).length === 8 && plain.filter(r => r.opt).every(r => r.off && r.amt === 0) && plain.filter(r => r.s).at(-1).off);
+
 // 3. Sample: 440 rm needs 161 poles; percentages apply to the fencing section only.
 const s = estimate(N, { ...st, area: 1.4, fence: 440, ov: {} }).years[0].rows;
 assert.equal(s.find(r => r.d?.includes("पोल क्रय")).qty, 161);
@@ -47,4 +64,4 @@ assert.equal(c.total - a.total, 100);
 assert.equal(normFence(N.t9, 10), 1150); assert.equal(normFence(N.t9, 20), 1700);
 for (let ha = .5; ha < 60; ha += .5) assert(normFence(N.t9, ha) >= minFence(ha), "norm fence too short at " + ha);
 assert.equal(warnings(N.t9, { ...base, area: 20, fence: 1300 })[0][0], "stop");
-console.log("ok:", rows, "norm rows, letter 3355, sample poles, edits and guards");
+console.log("ok:", rows, "norm rows, letter 3355, three sanctioned sites, sample poles, edits and guards");

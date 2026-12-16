@@ -29,7 +29,7 @@ function estimate(norms, st) {
     const out = rows.map((r, i) => {
       if (r.s !== undefined) { section = 0; return r; }
       const id = `${yi}.${r.extra ? "x" + r.id : i}`, o = st.ov?.[id] || {};
-      const x = { ...r, id, d: o.d ?? r.d, off: !!o.off, changed: {} };
+      const x = { ...r, id, d: o.d ?? r.d, off: o.off ?? !!r.opt, changed: {} };
       if (r.pct) {
         x.rate = o.r ?? r.pct; x.base = section; x.amt = rnd(section * x.rate / 100);
       } else {
@@ -48,6 +48,11 @@ function estimate(norms, st) {
       if (!r.pct) section += x.amt;
       x.no = ++no; days += x.days || 0; sum += x.amt;
       return x;
+    });
+    out.forEach((r, i) => {                       // a heading with no work left under it is left out too
+      if (r.s === undefined) return;
+      const n = out.findIndex((x, j) => j > i && x.s !== undefined), under = out.slice(i + 1, n < 0 ? undefined : n);
+      if (under.length && under.every(x => x.off)) out[i] = { ...r, off: true };
     });
     const pct = yi * st.esc, escAmt = rnd(sum * pct / 100), total = sum + escAmt;
     return { name: `${YEAR_NAMES[yi]} वर्ष`, fy: `${st.fy + yi}-${String((st.fy + yi + 1) % 100).padStart(2, "0")}`, rows: out, days: rnd(days, 2), sum, pct, escAmt, total };

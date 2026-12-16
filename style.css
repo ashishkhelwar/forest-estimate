@@ -60,6 +60,7 @@ td input:hover { border-color: #b9c3cf; }
 .act button { width: 32px; height: 32px; border: 0; background: none; color: var(--soft); cursor: pointer; font-size: 17px; line-height: 1; }
 .act button:hover { color: var(--red); }
 .off td:not(.act) { text-decoration: line-through; color: #8a93a3; }
+.off.sec td, .off.opt td { text-decoration: none !important; color: #5c6675 !important; }
 .add { margin-top: 6px; display: flex; gap: 8px; }
 .add button { min-height: 36px; padding: 2px 12px; border: 1px solid #8a9a83; border-radius: 3px; background: #fff; cursor: pointer; font-size: 15px; }
 .add button:hover { background: var(--note); }

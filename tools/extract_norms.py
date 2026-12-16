@@ -4,7 +4,7 @@ plus the CAMPA-approved project format (letters 3353/3355, 01.10.2026).
 usage: python3 tools/extract_norms.py "<path to workbook>"
 
 Row: {c code, d description, q quantity per driver unit, by ha|plant|fence|fix, u unit,
-      md man-days per `per` units, rs rupees per unit, per divisor, rl rate label, n note}
+      md man-days per `per` units, rs rupees per unit, per divisor, rl rate label, n note, opt = left out until the officer adds it}
 amount = q * driver * (md / per * wage + rs)
 """
 import json, re, sys, warnings
@@ -186,12 +186,29 @@ for yr in range(5, 21):
     y += [SAFE, guard()]
     if yr > 10: y += [R("PCCF 5.4.5 & 5.4.6", "अग्नि सुरक्षा कार्य – निर्मित 3 मी. चौड़ी अग्नि सुरक्षा पट्टी की कटाई, सफाई एवं जलाई (400 मी./हे.)", 400, "ha", "मी.", 2.5, "मा.दि./कि.मी.")]
     Y.append(y + [cont(2500 if yr < 7 else 1000 if yr < 11 else 2000)])
+# Heads that HQ sanctioned for some sites only (approvals of 01.10.2026). Kept last so row numbers in saved files do not move.
+OPT = [{"s": "अतिरिक्त कार्य (स्थल की आवश्यकता अनुसार)"},
+ R("Special Rate CAMPA", "Invasive Alien Species Removal – सघन क्षेत्र में जड़ सहित निकालकर ढेर लगाना (40% क्षेत्र)", 0.4, "ha", "हे.", 30, "मा.दि./हे.", "स्वीकृत प्राक्कलनों में 28% से 40% क्षेत्र।"),
+ R("Special Rate CAMPA", "अनुपयोगी झाड़ियों एवं ठूंठों को खोदकर कार्य स्थल से बाहर हटाना (20% क्षेत्र)", 0.2, "ha", "हे.", 50, "मा.दि./हे.", "स्वीकृत प्राक्कलनों में 18% से 73% क्षेत्र।"),
+ R("PCCF Job Rate & RES SOR", "भू-जल संरक्षण कार्य – स्टैगर्ड कन्टूर ट्रेंच, लूज बोल्डर चेकडैम आदि", 1, "ha", "हे.", 12000, "₹/हे."),
+ R("Market Rate", "भू-जल जाँच हेतु वाटर रेसिस्टिविटी टेस्ट", 1, "fix", "बोर", 6000, "₹/बोर"),
+ R("Market Rate", "बोरवेल खनन, केसिंग सहित पूर्ण", 1, "fix", "बोर", 150000, "₹/बोर"),
+ R("Market Rate", "सोलर/विद्युत/डीजल पंप स्थापना, उपकरण एवं पाइप सहित", 1, "fix", "पंप", 450000, "₹/पंप", "स्वीकृत दर ₹2,50,000 से ₹4,85,000।"),
+ R("Special Rate", "प्रशिक्षण – नर्सरी, रोपण, वनसंवर्धन, वन सुरक्षा, प्रचार-प्रसार, फोटो/वीडियोग्राफी", 1, "ha", "हे.", 3000, "₹/हे.", "स्वीकृत दर ₹3,000 से ₹3,300।"),
+ R("Special Rate", "आस्था मूलक कार्य", 1, "ha", "हे.", 50000, "₹/हे.", "स्वीकृत दर ₹50,000 से ₹88,427।")]
+for r in OPT[1:]: r["opt"] = 1
+Y[0] += OPT
+
 M = {"campa": dict(name="असिंचित क्षतिपूर्ति वृक्षारोपण", sub="कैम्पा परियोजना प्रारूप", base="हे.", plants=1000, spacing="3×3 मी.", fence=85, perim=1, wage=363, esc=5, years=Y), **M}
 
 # Places where the printed norm contradicts its own description. Printed figure kept; user sees the note.
 def note(key, year, frag, text):
     hit = [r for r in M[key]["years"][year - 1] if frag in r.get("d", "")]
     assert len(hit) == 1, (key, year, frag, len(hit)); hit[0]["n"] = text
+note("campa", 1, "पौधों की तैयारी", "दर 6 मा.दि. प्रति सैकड़ा है, ₹6 प्रति पौधा नहीं।")
+note("campa", 1, "उपजाऊ मिट्टी", "स्वीकृत दर ₹300 से ₹350। 60×60×60 से.मी. गड्ढे हेतु मात्रा 0.108 घ.मी. प्रति गड्ढा एवं खुदाई दर 12 मा.दि./सैकड़ा।")
+note("campa", 1, "अग्नि सुरक्षा पट्टी", "कुछ स्वीकृत प्राक्कलनों में 400 मी./हे.।")
+note("campa", 1, "साइनबोर्ड", "स्वीकृत दर ₹5,000 से ₹20,000।")
 note("t11", 2, "क्लोरोपायरीफॉस", "नार्म्स में 40 लीटर/कि.मी. मुद्रित है; 2 मि.ली. प्रति पौधा से 8 लीटर होता है।")
 note("t11", 3, "फेन्सिंग मरम्मत", "नार्म्स में 6.5 र.मी./कि.मी. मुद्रित है; 4,400 र.मी. का 5% = 220 र.मी. होता है।")
 note("t10", 1, "स्टेकिंग", "नार्म्स में दर 2.75 मा.दि./हजार लिखी है, पर मुद्रित राशि 1.00 मा.दि./हजार से निकाली गई है।")

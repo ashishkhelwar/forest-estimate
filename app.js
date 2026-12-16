@@ -21,7 +21,7 @@ function accept(o) {
     const w = {};
     for (const k of ["q", "r"]) if (Number.isFinite(v[k]) && v[k] >= 0) w[k] = v[k];
     if (typeof v.d === "string") w.d = v.d;
-    if (v.off === true) w.off = true;
+    if (typeof v.off === "boolean") w.off = v.off;
     s.ov[id] = w;
   }
   for (const [y, list] of Object.entries(o.extra || {})) if (/^\d+$/.test(y) && Array.isArray(list))
@@ -40,10 +40,11 @@ function fillForm() {
 }
 
 function rowHTML(r) {
-  if (r.s !== undefined) return `<tr class="sec"><td></td><td></td><td colspan="7">${esc(r.s)}</td><td class="act"></td></tr>`;
+  if (r.s !== undefined) return `<tr class="sec${r.off ? " off" : ""}"><td></td><td></td><td colspan="7">${esc(r.s)}</td><td class="act"></td></tr>`;
   const inp = (k, v) => `<input id="${k}${r.id}" data-id="${r.id}" data-k="${k}" type="number" min="0" step="any" value="${+v.toFixed(4)}" class="${r.changed[k] ? "chg" : ""}" aria-label="${k === "q" ? "मात्रा" : "दर"}, ${esc(r.d.slice(0, 40))}">`;
-  const off = `<button type="button" data-off="${r.id}" title="${r.off ? "वापस जोड़ें" : "हटाएँ"}" aria-label="${r.off ? "वापस जोड़ें" : "हटाएँ"}: ${esc(r.d.slice(0, 40))}">${r.off ? "↺" : "✕"}</button>`;
-  return `<tr class="${r.off ? "off" : ""}"><td class="n">${r.no ?? ""}</td><td class="code">${esc(r.c)}</td>
+  const act = r.off ? (r.opt ? "जोड़ें" : "वापस जोड़ें") : "हटाएँ";
+  const off = `<button type="button" data-off="${r.id}" title="${act}" aria-label="${act}: ${esc(r.d.slice(0, 40))}">${r.off ? (r.opt ? "+" : "↺") : "✕"}</button>`;
+  return `<tr class="${r.off ? "off" : ""}${r.opt ? " opt" : ""}"><td class="n">${r.no ?? ""}</td><td class="code">${esc(r.c)}</td>
     <td><span contenteditable="plaintext-only" role="textbox" aria-label="कार्य विवरण" data-d="${r.id}" class="${r.changed.d && !r.extra ? "chg" : ""}">${esc(r.d)}</span>${r.n ? `<span class="note">${esc(r.n)}</span>` : ""}</td>
     <td class="n">${r.pct ? "" : inp("q", r.qty)}</td><td>${r.pct ? "" : esc(r.u)}</td><td class="n">${inp("r", r.rate)}</td>
     <td>${r.pct ? "% (फेंसिंग)" : esc(r.rl)}</td><td class="n">${r.days ? num(r.days, 2) : ""}</td><td class="n">${r.off ? "" : inr(r.amt)}</td><td class="act">${off}</td></tr>`;
@@ -130,7 +131,7 @@ $("#sheet").addEventListener("focusout", e => {
 });
 $("#sheet").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.off) { const id = b.dataset.off; set(id, { off: st.ov[id]?.off ? undefined : true }); render(); }
+  if (b.dataset.off) { const id = b.dataset.off, r = est.years.flatMap(y => y.rows).find(x => x.id === id), off = !r.off; set(id, { off: off === !!r.opt ? undefined : off }); render(); }
   if (b.dataset.add) {
     const y = b.dataset.add, list = st.extra[y] ||= [], id = Math.max(0, ...list.map(r => r.id)) + 1;
     list.push(newRow(id, b.dataset.md === "1")); render();
