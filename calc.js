@@ -29,14 +29,14 @@ function estimate(norms, st) {
     const out = rows.map((r0, i) => {
       if (r0.s !== undefined) { section = 0; return r0; }
       const id = `${yi}.${r0.extra ? "x" + r0.id : i}`, o = st.ov?.[id] || {};
-      const sel = r0.o ? (r0.f === undefined ? o : st.ov?.[`${yi}.${r0.f}`])?.o || 0 : 0;      // chosen specification
+      const sel = r0.o ? (r0.f === undefined ? o : st.ov?.[r0.f])?.o || 0 : 0;      // chosen specification
       const r = { ...r0, ...r0.o?.[sel] }, off0 = !!(r.off || r.opt);
       const x = { ...r, id, sel, d: o.d ?? r.d, off: o.off ?? off0, off0, changed: {} };
       if (r.pct) {
         x.rate = o.r ?? r.pct; x.base = section; x.amt = rnd(section * x.rate / 100);
       } else {
         const q0 = r.q * driver[r.by || "fix"];
-        x.qty = o.q ?? (r.int ? Math.round(q0) : rnd(q0, 3));
+        x.qty = o.q ?? (r.int ? Math.max(Math.round(q0), q0 > 0 ? 1 : 0) : rnd(q0, 3));
         // A rate can be man-days, rupees, or (fencing lump sum) rupees that include 0.25 man-day per metre.
         const mixed = r.md > 0 && r.rs > 0;
         x.mode = mixed ? (o.r === undefined ? "mixed" : "rs") : r.md > 0 ? "md" : "rs";
@@ -56,8 +56,8 @@ function estimate(norms, st) {
       const n = out.findIndex((x, j) => j > i && x.s !== undefined), under = out.slice(i + 1, n < 0 ? undefined : n);
       if (under.length && under.every(x => x.off)) out[i] = { ...r, off: true };
     });
-    const pct = yi * st.esc, escAmt = rnd(sum * pct / 100), total = sum + escAmt;
-    return { name: `${YEAR_NAMES[yi]} वर्ष`, fy: `${st.fy + yi}-${String((st.fy + yi + 1) % 100).padStart(2, "0")}`, rows: out, days: rnd(days, 2), sum, pct, escAmt, total };
+    const fyi = m.fyo?.[yi] ?? yi, pct = fyi * st.esc, escAmt = rnd(sum * pct / 100), total = sum + escAmt;
+    return { name: `${YEAR_NAMES[yi]} वर्ष`, fy: `${st.fy + fyi}-${String((st.fy + fyi + 1) % 100).padStart(2, "0")}`, rows: out, days: rnd(days, 2), sum, pct, escAmt, total };
   });
   return { m, plants, fence, years, total: years.reduce((a, y) => a + y.total, 0) };
 }
@@ -67,7 +67,8 @@ function warnings(m, st) {
   if (!(st.area > 0)) return [["stop", `${m.base === "हे." ? "रकबा" : "लंबाई"} भरें।`]];
   if (m.fence && m.base === "हे.") {
     const min = Math.ceil(minFence(st.area));
-    if (st.fence > 0 && st.fence < min) w.push(["stop", `${st.area} हे. को घेरने के लिए कम से कम ${min.toLocaleString("en-IN")} र.मी. फेंसिंग चाहिए। भरी गई लंबाई ${st.fence.toLocaleString("en-IN")} र.मी. जाँचें।`]);
+    if (!m.plants && st.fence > m.fence * st.area) w.push(["note", `नार्म्स में फेंसिंग ${m.fence} र.मी./हे., यानी ${Math.round(m.fence * st.area).toLocaleString("en-IN")} र.मी. है। भरी गई लंबाई इससे अधिक है; प्राक्कलन में कारण लिखें।`]);
+    if (m.plants && st.fence > 0 && st.fence < min) w.push(["stop", `${st.area} हे. को घेरने के लिए कम से कम ${min.toLocaleString("en-IN")} र.मी. फेंसिंग चाहिए। भरी गई लंबाई ${st.fence.toLocaleString("en-IN")} र.मी. जाँचें।`]);
     if (!(st.fence > 0)) w.push(["note", st.area < 5 && m.perim ? "फेंसिंग लंबाई वर्गाकार क्षेत्र मानकर ली गई है। GPS परिधि भरें।" : "फेंसिंग लंबाई नार्म्स के औसत से ली गई है। GPS परिधि भरें।"]);
   }
   if (st.model === "t8" && st.area > 10) w.push(["stop", "10 हे. से बड़े सिंचित रोपण के लिए पहले PCCF का अनुमोदन आवश्यक है (तालिका-8, टीप 4)।"]);

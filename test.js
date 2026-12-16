@@ -6,7 +6,7 @@ const N = require("./norms.js"), { estimate, warnings, normFence, minFence } = r
 //    (up to half a day's wage), and costs two Talika-8 rows at an old wage of 318 instead of 365.
 let rows = 0;
 for (const [k, m] of Object.entries(N)) {
-  if (k === "campa") continue;
+  if (k === "campa" || k === "rdf") continue;
   const e = estimate(N, { model: k, area: 1, density: m.plants, fence: m.fence, wage: 365, esc: 0, fy: 2026 });
   e.years.forEach((y, i) => {
     let old = 0;
@@ -58,7 +58,23 @@ assert.deepEqual([amt(pit60, "गड्ढा खुदाई").amt, amt(pit60, 
 const rcc = y1(5, 100, pickRow("पोल क्रय", "आर.सी.सी."));
 assert.deepEqual([amt(rcc, "पोल क्रय").amt, amt(rcc, "सीमेंट कांक्रीट (20").qty], [13200, 2.928]);
 assert(amt(y1(5, 1000, pickRow("चैनलिंक जाली क्रय", "कांटातार")), "इनेमल").off);
-for (const m of Object.values(N)) for (const y of m.years) y.forEach(r => { if (r.f !== undefined) assert.equal(r.o.length, y[r.f].o.length); });
+for (const m of Object.values(N)) for (const y of m.years) y.forEach(r => { if (r.f !== undefined) { const [a, b] = r.f.split("."); assert.equal(r.o.length, m.years[a][b].o.length); }; });
+
+// 2d. RDF: Talika 3B, 3C and 3A at 100 ha give the printed yearly totals; then a coupe of 112 ha with its own counts.
+const rdfAt = (id, label) => ({ [id]: { o: N.rdf.years[id[0]][+id.slice(2)].o.findIndex(x => x.t.includes(label)) } });
+const rr = (y, t) => { const i = N.rdf.years[y].findIndex(r => r.d?.includes(t)); assert(i > 0, t); return `${y}.${i}`; };
+const rdf = (area, fence, ov) => estimate(N, { model: "rdf", area, density: 0, fence, wage: 365, esc: 0, fy: 2026, ov });
+const wall = rr(1, "कड़ी मिट्टी में खुदाई");
+for (const [label, printed] of [["1डी", [51100, 3235108.78, 338537.5, 505402.94, 246375, 257325]], ["1ए", [51100, 3182820.32, 343100, 502788.52, 246375, 257325]], ["1सी", [51100, 1907685.38, 343100, 439031.77, 246375, 257325]]])
+  rdf(100, 0, rdfAt(wall, label)).years.forEach((y, i) => assert(Math.abs(y.total - printed[i]) <= 2, `RDF ${label} year ${i + 1}: ${y.total} vs ${printed[i]}`));
+const stump = rr(1, "ठूंठ ड्रेसिंग"), trench = rr(1, "भू-जल संरक्षण कार्य (");
+const coupe = rdf(112, 9000, { [stump]: { ...rdfAt(stump, "गोलाई")[stump], q: 1984 }, [rr(1, "31–40")]: { q: 1550 }, [rr(1, "41–50")]: { q: 1550 }, [rr(1, "51–60")]: { q: 224 }, [rr(1, "61–90")]: { q: 672 },
+  [trench]: { ...rdfAt(trench, "कंटूर")[trench], q: 4950 }, [rr(1, "ए-फ्रेम")]: { q: 24750 } });
+const cr = coupe.years[1].rows.filter(r => r.amt > 0), total = t => cr.filter(r => t.test(r.d)).reduce((a, r) => a + r.amt, 0);
+assert(Math.abs(total(/गोलाई \d\d–/) - 78964) <= 2); assert(Math.abs(total(/ट्रेंच/) - 302631) <= 2); assert.equal(total(/अवरोधक/), 2069550);
+assert.deepEqual(coupe.years.map(y => y.fy), ["2026-27", "2026-27", "2027-28", "2028-29", "2029-30", "2030-31"]);
+assert.equal(coupe.years[0].rows.find(r => r.u === "सैम्पल प्लॉट").qty, 11); assert.equal(rdf(4, 0, {}).years[0].rows.find(r => r.u === "सैम्पल प्लॉट").qty, 1);
+assert(warnings(N.rdf, { model: "rdf", area: 112, fence: 9000 }).some(([k]) => k === "note"));
 
 // 3. Sample: 440 rm needs 161 poles; percentages apply to the fencing section only.
 const s = estimate(N, { ...st, area: 1.4, fence: 440, ov: {} }).years[0].rows;

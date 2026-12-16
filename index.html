@@ -30,7 +30,7 @@
     <fieldset>
       <legend>नाप एवं दर</legend>
       <label><span id="areaLabel">रोपण रकबा (हे.)</span><input name="area" type="number" min="0" step="any" inputmode="decimal"></label>
-      <label><span id="densLabel">पौधे प्रति हे.</span><input name="density" type="number" min="1" step="1" inputmode="numeric"></label>
+      <label id="densWrap"><span id="densLabel">पौधे प्रति हे.</span><input name="density" type="number" min="1" step="1" inputmode="numeric"></label>
       <label id="fenceWrap">फेंसिंग, GPS परिधि (र.मी.)<input name="fence" type="number" min="0" step="any" inputmode="decimal"></label>
       <label>मजदूरी दर (₹/दिवस)<input name="wage" type="number" min="1" step="any" inputmode="decimal"></label>
       <label>प्रथम वर्ष<select name="fy"></select></label>
@@ -42,7 +42,7 @@
       <legend>स्थल विवरण</legend>
       <label class="wide">परियोजना / शीर्षक<input name="title"></label>
       <label class="wide">आवेदक संस्थान / योजना मद<input name="agency"></label>
-      <label class="wide">रोपण स्थल<input name="site"></label>
+      <label class="wide"><span id="siteLabel">रोपण स्थल</span><input name="site"></label>
       <label>कक्ष क्रमांक<input name="comp"></label>
       <label>कक्ष का रकबा (हे.)<input name="comparea"></label>
       <label>परिक्षेत्र<input name="range" list="ranges"></label>

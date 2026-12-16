@@ -1,11 +1,11 @@
-"""Build norms.js from the division's 'Norms 2026 (Unicode, corrected).xlsx' (Talika 8-13)
+"""Build norms.js from the division's 'Norms 2026 (Unicode, corrected).xlsx' (Talika 3 and 8-13)
 plus the CAMPA-approved project format (letters 3353/3355, 01.10.2026).
 
 usage: python3 tools/extract_norms.py "<path to workbook>"
 
 Row: {c code, d description, q quantity per driver unit, by ha|plant|fence|fix, u unit,
       md man-days per `per` units, rs rupees per unit, per divisor, rl rate label, n note, opt = left out until the officer adds it,
-      o list of specifications: t label + the fields it changes (first = default), f = follow the choice made on row f}
+      o list of specifications: t label + the fields it changes (first = default), f = follow the choice made on row f ("year.row")}
 amount = q * driver * (md / per * wage + rs)
 """
 import json, re, sys, warnings
@@ -214,14 +214,13 @@ note("t10", 1, "स्टेकिंग", "नार्म्स में द�
 
 # ---- Specifications to choose from. First entry = the row as it stands. ----
 def options(key, year, frag, opts, follow=()):
-    """opts: [(label, changes)]; follow: [(frag of a dependent row, [changes])], same order as opts."""
-    rows = M[key]["years"][year - 1]
-    def find(t):
-        hit = [i for i, r in enumerate(rows) if t in r.get("d", "")]
-        assert len(hit) == 1, (key, year, t, hit); return hit[0]
-    i = find(frag); rows[i]["o"] = [{"t": t, **c} for t, c in opts]
-    for t, ch in follow:
-        assert len(ch) == len(opts); rows[find(t)].update(o=ch, f=i)
+    """opts: [(label, changes)]; follow: [(frag of a dependent row, [changes], its year if another)], same order as opts."""
+    def find(t, y=year):
+        hit = [i for i, r in enumerate(M[key]["years"][y - 1]) if t in r.get("d", "")]
+        assert len(hit) == 1, (key, y, t, hit); return hit[0]
+    i = find(frag); M[key]["years"][year - 1][i]["o"] = [{"t": t, **c} for t, c in opts]
+    for t, ch, *y in follow:
+        assert len(ch) == len(opts); M[key]["years"][(y or [year])[0] - 1][find(t, *y)].update(o=ch, f=f"{year - 1}.{i}")
 
 def cell(sheet, frag):     # "per running metre" figure printed at the foot of a fencing table
     for row in B[sheet].iter_rows():
@@ -274,6 +273,64 @@ options("campa", 1, "भू-जल संरक्षण कार्य", [("�
 options("t9", 2, "में एस.सी.टी. 30", [(L30, {}), (L45, T45)])
 options("t12", 1, "में एस.सी.टी. 30", [(L30, {}), (L45, T45)])
 options("t13", 1, "में एस.सी.टी. 45", [(L45, {}), (L30, T30)])
+
+# ---- Talika 3 RDF. 3A, 3B and 3C differ only in the fence (and 2 or 2.5 m/ha of sowing), so they are one model with a fence choice.
+#      CPT/CPW, stump counts by girth and trench counts are from the division's own coupe VI and VII estimates. ----
+SAF = S("सुरक्षा एवं अन्य कार्य"); ROOT = S("जड़ भंडार क्षेत्र का उपचार")
+care = lambda: R("Special Rate", "सुरक्षा तथा रखरखाव कार्य (वन प्रबंधन समितियों के माध्यम से)", 1, "ha", "हे.", 6, "मा.दि./हे.")
+misc = lambda md, what: R("LS", f"अन्य आकस्मिक व्यय ({what}, प्रचार-प्रसार, प्रशिक्षण, फोटो/वीडियो, अभिलेखन, विशेषज्ञ परामर्श आदि)", 1, "ha", "हे.", md, "मा.दि./हे.")
+plots = lambda d: {**R("PCCF 5.8(i)", d, .1, "ha", "सैम्पल प्लॉट", 3, "मा.दि./प्लॉट"), "int": 1}
+ias = lambda md, d: R("CAMPA Rate", f"Invasive Alien Species Removal – {d} (10% क्षेत्र)", .1, "ha", "हे.", md, "मा.दि./हे.")
+girth = lambda a, b, md: R("PCCF 3.1.6", f"जीवित ठूंठ एवं पोलार्ड का प्रतिकर्तन एवं अभिलेखन – गोलाई {a}–{b} से.मी.", 0, "fix", "नग", md, "मा.दि./सैकड़ा")
+opt = lambda r, **kw: {**r, **kw, "opt": 1}
+CPT = "पशु अवरोधक खंती (सी.पी.टी.) 1.50×0.90×0.75 मी. – {} मिट्टी में खुदाई; मिट्टी/मुरूम किनारे से 30 से.मी. दूर रखकर ड्रेसिंग ({}% लंबाई)"
+M["rdf"] = dict(name="बिगड़े वनों का सुधार कार्य (RDF)", sub="तालिका-3", base="हे.", plants=0, fence=65, wage=WAGE, esc=0, fyo=[0, 0, 1, 2, 3, 4], years=[[
+ S("क्षेत्र सर्वेक्षण एवं परियोजना निर्माण"),
+ R("PCCF 1.1.1", Y[0][1]["d"], 1, "ha", "हे.", .85, "मा.दि./हे."),
+ plots("संसाधन सर्वेक्षण – 450×450 मी. (15\"×15\") ग्रिड पर सैम्पल प्लॉट का निर्धारण, केन्द्र बिन्दु पर 150×150×900 मि.मी. सीमेंट पोल एवं पुनरुत्पादन की गणना"),
+ R("PCCF 1.1.2", Y[0][2]["d"], 1, "ha", "हे.", .25, "मा.दि./हे."),
+], [
+ ROOT,
+ R("PCCF 1.2.1", "क्षेत्र की सफाई – 20 से.मी. गोलाई तक अनुपयोगी/कॉपिस प्रजाति के आड़े-तिरछे पौधे एवं ठूंठ की कटाई, ड्रेसिंग तथा सफाई – सघन जड़ भंडार (15% क्षेत्र)", .15, "ha", "हे.", 9, "मा.दि./हे."),
+ R("PCCF 1.2.2", "क्षेत्र की सफाई, उपरोक्तानुसार – विरल जड़ भंडार (20% क्षेत्र)", .2, "ha", "हे.", 5, "मा.दि./हे."),
+ R("PCCF 1.3.1", "ठूंठ ड्रेसिंग – 20 से.मी. से अधिक गोलाई के कॉपिस प्रजाति के जीवित ठूंठ एवं पोलार्ड का प्रतिकर्तन एवं अभिलेखन (60% क्षेत्र)", .6, "ha", "हे.", 9.75, "मा.दि./हे."),
+ *[opt(girth(*g)) for g in ((31, 40, 3), (41, 50, 4), (51, 60, 5), (61, 90, 7))],
+ ias(20, "मध्यम घनत्व, प्रथम वर्ष कार्य; जड़ सहित निकालकर सुरक्षित स्थान पर ढेर लगाना। व्यय से पहले राजपत्रित अधिकारी का सत्यापन आवश्यक"),
+ S("भू-जल संरक्षण कार्य"),
+ R("LS", "भू-जल संरक्षण कार्य (कंटूर ट्रेंच/बोल्डर चेकडेम/जल संधारण संरचना) – स्थल की आवश्यकता अनुसार", 1, "ha", "हे.", 5, "मा.दि./हे."),
+ opt(R("PCCF 4.15.1", "ए-फ्रेम की सहायता से कंटूर लाईन डालना एवं ट्रेंच हेतु स्थान चिन्हांकन (5 र.मी. प्रति ट्रेंच)", 145, "ha", "र.मी.", .15, "मा.दि./सैकड़ा")),
+ opt(R("Job Rate", "बोल्डर चेकडेम निर्माण – ऊँचाई 0.60 मी. तक", 1, "fix", "घ.मी.", .65, "मा.दि./घ.मी.")),
+ opt(R("Job Rate", "बोल्डर चेकडेम निर्माण – ऊँचाई 0.61 से 1.25 मी.", 1, "fix", "घ.मी.", .75, "मा.दि./घ.मी.")),
+ S("फेंसिंग कार्य"),
+ R("PCCF 1.6.1.1", CPT.format("कड़ी", 70), .7, "fence", "र.मी.", .65, "मा.दि./र.मी."),
+ R("PCCF 1.6.1.2", CPT.format("नरम", 20), .2, "fence", "र.मी.", .5, "मा.दि./र.मी."),
+ R("PCCF 1.6.2", "पशु अवरोधक पत्थर दीवार (सी.पी.डब्ल्यू.) 0.75×0.90×1.50 मी. (10% लंबाई)", .1, "fence", "र.मी.", .75, "मा.दि./र.मी."),
+ S("अन्य व्यय"), misc(1.5, "बोर्ड, प्रवेश द्वार, चौकीदार हट निर्माण"),
+], [
+ ROOT,
+ {**R("PCCF 1.8.1", "मृदा जल संरक्षण कार्य स्थलों पर बीज बुवाई", 2, "ha", "र.मी.", .25, "मा.दि./र.मी."), "n": "नार्म्स में दर इकाई 'सैकड़ा' छपी है, पर राशि प्रति र.मी. से निकाली गई है।"},
+ R("PCCF 1.8.2", "लाईव हेज – अगेव, अरण्डी, नागफनी, गटारन, जट्रोफा आदि की फेंसिंग के किनारे दो लाईनों में बीज बुवाई/रोपण (130 र.मी./हे.)", 130, "ha", "र.मी.", 1.25, "मा.दि./सैकड़ा"),
+ ias(4, "नई पौध को जड़ सहित निकालना एवं शेष ठूंठ उखाड़ना, द्वितीय वर्ष कार्य"),
+ SAF, care(), misc(.75, "सक्सेस स्टोरी"),
+], [
+ ROOT,
+ R("PCCF 1.2.4", "एकलीकरण कार्य – जीवित ठूंठ के मल्टीपल शूट में से एक या दो स्वस्थ कॉपिस रखते हुए अन्य कमजोर व विकृत कॉपिस की कटाई एवं सफाई", 1, "ha", "हे.", 3.3, "मा.दि./हे."),
+ R("LS", "फेंसिंग मरम्मत – कुल फेंसिंग लंबाई का 5%", .05, "fence", "र.मी.", .63, "मा.दि./र.मी."),
+ ias(2, "नई पौध को जड़ सहित निकालना एवं शेष ठूंठ उखाड़ना"),
+ SAF, care(), misc(.75, "बोर्ड, प्रवेश द्वार, चौकीदार हट मरम्मत"),
+], [SAF, care(), misc(.75, "सक्सेस स्टोरी")],
+ [S("अनुश्रवण एवं मूल्यांकन"), plots("ग्रिड प्वाइंट सर्वे एवं प्रथम वर्ष की सर्वे रिपोर्ट से तुलना कर कार्य के प्रभाव का अध्ययन एवं रिपोर्ट"), SAF, care(), misc(.75, "सक्सेस स्टोरी")]])
+wire, fix = [], []
+for tab, sheet, label, md in (FT[3], FT[0], FT[2]):
+    rate = cell(sheet, "प्रति रनिंग मीटर"); lump = {"md": md, "rs": round(rate - md * WAGE, 4), "rl": "₹/र.मी."}
+    wire.append((f"{label} (तालिका-{tab}) – ₹{rate:,.0f}/र.मी.", {"c": "LS", "d": f"क्षेत्र सुरक्षा – {label}। विस्तृत प्राक्कलन तालिका-{tab} अनुसार", "q": 1, **lump})); fix.append(lump)
+options("rdf", 2, CPT.format("कड़ी", 70), [("सी.पी.टी. एवं पत्थर दीवार – कड़ी 70%, नरम 20%, दीवार 10%", {})] + wire,
+    [(CPT.format("नरम", 20), [{}] + [{"opt": 1}] * 3), ("पत्थर दीवार", [{}] + [{"opt": 1}] * 3),
+     ("स्थलों पर बीज बुवाई", [{}, {}, {"q": 2.5}, {"q": 2.5}], 3), ("फेंसिंग मरम्मत", [{}] + fix, 4)])
+options("rdf", 2, "ठूंठ ड्रेसिंग", [("क्षेत्रफल से – 60% क्षेत्र, 9.75 मा.दि./हे.", {}), ("गोलाई वर्ग अनुसार ठूंठ गणना से", {**girth(21, 30, 2.5), "n": "सैम्पल प्लॉट से निकली ठूंठ संख्या हर गोलाई वर्ग में भरें।"})],
+    [(f"गोलाई {g} से.मी.", [{}, {"opt": 0}]) for g in ("31–40", "41–50", "51–60", "61–90")])
+options("rdf", 2, "भू-जल संरक्षण कार्य (", [("एकमुश्त – 5 मा.दि./हे.", {}), ("कंटूर ट्रेंच 30×30×300 से.मी. – 0.16 मा.दि./नग (29/हे.)", {"c": "PCCF 4.15.2.2", "d": "कंटूर ट्रेंच खुदाई – 0.30×0.30×3.00 मी.", "q": 29, "u": "नग", "md": .16, "rl": "मा.दि./नग"})],
+    [("ए-फ्रेम", [{}, {"opt": 0}])])
 
 open("norms.js", "w").write("// Generated by tools/extract_norms.py. Do not edit by hand.\nconst NORMS = " + json.dumps(M, ensure_ascii=False, separators=(",", ":")).replace("},{", "},\n{") + ";\nif (typeof module !== 'undefined') module.exports = NORMS;\n")
 for k, m in M.items():
