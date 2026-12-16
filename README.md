@@ -1,6 +1,6 @@
 # वन प्राक्कलन — Forest estimate
 
-A website that prepares plantation and RDF estimates (प्राक्कलन) from the 2026-27 norms.
+A website that prepares plantation, RDF and RDBF estimates (प्राक्कलन) from the 2026-27 norms.
 Enter area, fencing length and wage rate; edit any quantity or rate; then print, save as PDF, or download Excel with live formulas.
 
 Open `index.html` in a browser. There is nothing to install and no server. Entries stay in your own browser; use **फ़ाइल सहेजें** to keep or share an estimate as a file.
@@ -12,8 +12,9 @@ Open `index.html` in a browser. There is nothing to install and no server. Entri
 | Compensatory afforestation, 10 or 20 years | CAMPA project format |
 | Irrigated mixed, unirrigated mixed, teak, roadside, river bank, bamboo | Norms tables 8–13 |
 | RDF, improvement of degraded forest (बिगड़े वनों का सुधार) | Norms table 3 (3A, 3B, 3C) |
+| RDBF, improvement of degraded bamboo forest (बिगड़े बांस वनों का सुधार) | Norms table 4 |
 
-Planned: RDBF, ANR, PWC, SMC, nursery.
+Planned: ANR, PWC, SMC, nursery.
 
 ## Files
 

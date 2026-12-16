@@ -6,7 +6,7 @@ const N = require("./norms.js"), { estimate, warnings, normFence, minFence } = r
 //    (up to half a day's wage), and costs two Talika-8 rows at an old wage of 318 instead of 365.
 let rows = 0;
 for (const [k, m] of Object.entries(N)) {
-  if (k === "campa" || k === "rdf") continue;
+  if (["campa", "rdf", "rdbf"].includes(k)) continue;
   const e = estimate(N, { model: k, area: 1, density: m.plants, fence: m.fence, wage: 365, esc: 0, fy: 2026 });
   e.years.forEach((y, i) => {
     let old = 0;
@@ -75,6 +75,18 @@ assert(Math.abs(total(/गोलाई \d\d–/) - 78964) <= 2); assert(Math.abs
 assert.deepEqual(coupe.years.map(y => y.fy), ["2026-27", "2026-27", "2027-28", "2028-29", "2029-30", "2030-31"]);
 assert.equal(coupe.years[0].rows.find(r => r.u === "सैम्पल प्लॉट").qty, 11); assert.equal(rdf(4, 0, {}).years[0].rows.find(r => r.u === "सैम्पल प्लॉट").qty, 1);
 assert(warnings(N.rdf, { model: "rdf", area: 112, fence: 9000 }).some(([k]) => k === "note"));
+
+// 2e. RDBF: Talika 4 at 100 ha, then the 88.44 ha coupe sanctioned in April 2026 (4,621 clumps, 1,500 of them small).
+const rb = (y, t) => { const i = N.rdbf.years[y].findIndex(r => r.d?.includes(t)); assert(i > 0, t); return `${y}.${i}`; };
+const rdbf = (area, density, ov) => estimate(N, { model: "rdbf", area, density, fence: 0, wage: 365, esc: 0, fy: 2026, ov });
+rdbf(100, 100, {}).years.forEach((y, i) => assert(Math.abs(y.total - [51100, 1825000, 307968.75, 257325][i]) <= 2, `RDBF year ${i + 1}: ${y.total}`));
+const bt = rb(1, "भू-जल संरक्षण कार्य ("), md = amt => ({ r: amt / 365 / 88.44 });
+const sanc = rdbf(88.44, 52.25, { [rb(0, "सैम्पल प्लॉट")]: { q: 8.844 }, [rb(3, "ग्रिड प्वाइंट")]: { q: 8.844 }, [rb(1, "1.5 मी. तक")]: { q: 1500 },
+  [bt]: { o: 1, q: 732 }, [rb(1, "ए-फ्रेम")]: { q: 3660 }, [rb(1, "0.60 मी. तक")]: on(210), [rb(1, "0.61 से")]: on(126), [rb(1, "सुरक्षा तथा")]: md(341640), [rb(1, "अन्य आकस्मिक")]: md(110000) });
+assert.equal(sanc.years[1].rows.find(r => r.d?.startsWith("1.5 मी. से अधिक")).qty, 3121);
+// Year 4 was printed 22 rupees short on contingencies (66.33 man-days x 365).
+for (const [i, t] of [[0, 45193], [1, 1322973], [3, 227556 + 22]]) assert(Math.abs(sanc.years[i].total - t) <= 5, `sanctioned RDBF year ${i + 1}: ${sanc.years[i].total} vs ${t}`);
+assert.deepEqual([40, 60, 120].map(density => warnings(N.rdbf, { model: "rdbf", area: 10, density }).map(w => w[0]).join()), ["stop", "", "note"]);
 
 // 3. Sample: 440 rm needs 161 poles; percentages apply to the fencing section only.
 const s = estimate(N, { ...st, area: 1.4, fence: 440, ov: {} }).years[0].rows;

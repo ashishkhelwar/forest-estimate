@@ -25,7 +25,7 @@ function estimate(norms, st) {
   const years = m.years.slice(0, st.ny || m.years.length).map((src, yi) => {
     const extra = (st.extra?.[yi] || []);
     const rows = [...src, ...(extra.length ? [{ s: "अन्य कार्य" }, ...extra.map(r => ({ ...r, extra: 1 }))] : [])];
-    let section = 0, no = 0, days = 0, sum = 0;
+    let section = 0, no = 0, days = 0, sum = 0; const qty = {};
     const out = rows.map((r0, i) => {
       if (r0.s !== undefined) { section = 0; return r0; }
       const id = `${yi}.${r0.extra ? "x" + r0.id : i}`, o = st.ov?.[id] || {};
@@ -36,7 +36,9 @@ function estimate(norms, st) {
         x.rate = o.r ?? r.pct; x.base = section; x.amt = rnd(section * x.rate / 100);
       } else {
         const q0 = r.q * driver[r.by || "fix"];
-        x.qty = o.q ?? (r.int ? Math.max(Math.round(q0), q0 > 0 ? 1 : 0) : rnd(q0, 3));
+        if (r.bal) x.qty = o.q ?? Math.max(0, rnd(qty[r.bal[0]] - qty[r.bal[1]], 3));
+        else x.qty = o.q ?? (r.int ? Math.max(Math.round(q0), q0 > 0 ? 1 : 0) : rnd(q0, 3));
+        qty[i] = x.qty;
         // A rate can be man-days, rupees, or (fencing lump sum) rupees that include 0.25 man-day per metre.
         const mixed = r.md > 0 && r.rs > 0;
         x.mode = mixed ? (o.r === undefined ? "mixed" : "rs") : r.md > 0 ? "md" : "rs";
@@ -71,6 +73,8 @@ function warnings(m, st) {
     if (m.plants && st.fence > 0 && st.fence < min) w.push(["stop", `${st.area} हे. को घेरने के लिए कम से कम ${min.toLocaleString("en-IN")} र.मी. फेंसिंग चाहिए। भरी गई लंबाई ${st.fence.toLocaleString("en-IN")} र.मी. जाँचें।`]);
     if (!(st.fence > 0)) w.push(["note", st.area < 5 && m.perim ? "फेंसिंग लंबाई वर्गाकार क्षेत्र मानकर ली गई है। GPS परिधि भरें।" : "फेंसिंग लंबाई नार्म्स के औसत से ली गई है। GPS परिधि भरें।"]);
   }
+  if (m.clump && st.density > 0 && st.density < 50) w.push(["stop", "50 भिर्रे प्रति हे. से कम होने पर बांस वृक्षारोपण (तालिका-13) का प्राक्कलन बनाएँ (तालिका-4, टीप 2)।"]);
+  if (m.clump && st.density > 100) w.push(["note", "नार्म्स की अधिकतम दर 100 भिर्रे प्रति हे. के मान से है (तालिका-4, टीप 3)।"]);
   if (st.model === "t8" && st.area > 10) w.push(["stop", "10 हे. से बड़े सिंचित रोपण के लिए पहले PCCF का अनुमोदन आवश्यक है (तालिका-8, टीप 4)।"]);
   return w;
 }
