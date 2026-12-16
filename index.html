@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>वन प्राक्कलन</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 5 17h6l-5 8h8v5h4v-5h8l-5-8h6z' fill='%23234f36'/></svg>">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <h1>वन प्राक्कलन</h1>
+  <div class="actions">
+    <button type="button" id="new">नया</button>
+    <button type="button" id="open">फ़ाइल खोलें</button>
+    <button type="button" id="save">फ़ाइल सहेजें</button>
+    <button type="button" id="xlsx">Excel डाउनलोड</button>
+    <button type="button" id="print" class="main">प्रिंट / PDF</button>
+    <input type="file" id="file" accept=".json,application/json" hidden>
+  </div>
+</header>
+<div class="desk">
+  <form id="form" autocomplete="off">
+    <fieldset>
+      <legend>कार्य</legend>
+      <label class="wide">कार्य का प्रकार
+        <select name="model"></select></label>
+    </fieldset>
+    <fieldset>
+      <legend>नाप एवं दर</legend>
+      <label><span id="areaLabel">रोपण रकबा (हे.)</span><input name="area" type="number" min="0" step="any" inputmode="decimal"></label>
+      <label><span id="densLabel">पौधे प्रति हे.</span><input name="density" type="number" min="1" step="1" inputmode="numeric"></label>
+      <label id="fenceWrap">फेंसिंग, GPS परिधि (र.मी.)<input name="fence" type="number" min="0" step="any" inputmode="decimal"></label>
+      <label>मजदूरी दर (₹/दिवस)<input name="wage" type="number" min="1" step="any" inputmode="decimal"></label>
+      <label>प्रथम वर्ष<select name="fy"></select></label>
+      <label>दर वृद्धि प्रति वर्ष (%)<input name="esc" type="number" min="0" max="50" step="any" inputmode="decimal"></label>
+      <label id="nyWrap">परियोजना अवधि<select name="ny"><option value="20">20 वर्ष</option><option value="10">10 वर्ष</option></select></label>
+    </fieldset>
+    <div id="warn" role="status"></div>
+    <fieldset>
+      <legend>स्थल विवरण</legend>
+      <label class="wide">परियोजना / शीर्षक<input name="title"></label>
+      <label class="wide">आवेदक संस्थान / योजना मद<input name="agency"></label>
+      <label class="wide">रोपण स्थल<input name="site"></label>
+      <label>कक्ष क्रमांक<input name="comp"></label>
+      <label>कक्ष का रकबा (हे.)<input name="comparea"></label>
+      <label>परिक्षेत्र<input name="range" list="ranges"></label>
+      <label>उपवनमण्डल<input name="subdiv"></label>
+      <label class="wide">वनमण्डल<input name="division"></label>
+      <datalist id="ranges"><option>रायगढ़<option>खरसिया<option>घरघोड़ा<option>तमनार</datalist>
+    </fieldset>
+  </form>
+  <main>
+    <section id="summary" aria-label="कुल व्यय"></section>
+    <article id="sheet"></article>
+  </main>
+</div>
+<script src="norms.js"></script>
+<script src="calc.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

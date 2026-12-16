@@ -1,0 +1,232 @@
+const $ = s => document.querySelector(s), form = $("#form"), F = form.elements;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const inr = n => Math.round(n).toLocaleString("en-IN"), num = (n, d = 3) => n.toLocaleString("en-IN", { maximumFractionDigits: d });
+const KEY = "forest-estimate", SUBDIV = { "रायगढ़": "रायगढ़", "खरसिया": "रायगढ़", "घरघोड़ा": "घरघोड़ा", "तमनार": "घरघोड़ा" };
+const TEXT = ["title", "agency", "site", "comp", "comparea", "range", "subdiv", "division"], NUMS = ["area", "density", "fence", "wage", "esc", "fy", "ny"];
+const thisFY = () => { const d = new Date(); return d.getFullYear() - (d.getMonth() < 3); };
+const defaults = model => { const m = NORMS[model]; return { density: m.plants, wage: m.wage, esc: m.esc, ny: m.years.length, ov: {}, extra: {} }; };
+const blank = () => ({ model: "campa", area: 0, fence: 0, fy: thisFY(), division: "रायगढ़", ...defaults("campa") });
+
+let st = blank(), est;
+
+// A file or saved copy may be damaged or hand-edited: keep only known fields of the right type.
+function accept(o) {
+  if (!o || typeof o !== "object" || !Object.hasOwn(NORMS, o.model)) throw new Error("bad");
+  const s = { ...blank(), model: o.model, ...defaults(o.model) };
+  for (const k of NUMS) if (Number.isFinite(o[k]) && o[k] >= 0) s[k] = o[k];
+  for (const k of TEXT) if (typeof o[k] === "string") s[k] = o[k];
+  s.ny = Math.min(Math.max(1, Math.trunc(s.ny)), NORMS[o.model].years.length); s.fy = Math.trunc(s.fy);
+  for (const [id, v] of Object.entries(o.ov || {})) {
+    if (!/^\d+\.x?\d+$/.test(id) || !v) continue;
+    const w = {};
+    for (const k of ["q", "r"]) if (Number.isFinite(v[k]) && v[k] >= 0) w[k] = v[k];
+    if (typeof v.d === "string") w.d = v.d;
+    if (v.off === true) w.off = true;
+    s.ov[id] = w;
+  }
+  for (const [y, list] of Object.entries(o.extra || {})) if (/^\d+$/.test(y) && Array.isArray(list))
+    s.extra[y] = list.filter(r => r && Number.isInteger(r.id)).map(r => newRow(r.id, r.md > 0));
+  return s;
+}
+const newRow = (id, labour) => ({ id, c: "", d: "कार्य का विवरण लिखें", q: 1, by: "fix", u: "नग", per: 1, md: labour ? 1 : 0, rs: 0, rl: labour ? "मा.दि./नग" : "₹/नग" });
+
+function fillForm() {
+  const m = NORMS[st.model], km = m.base !== "हे.";
+  for (const k of [...TEXT, "model", "density", "wage", "esc", "fy", "ny"]) F[k].value = st[k] ?? "";
+  F.area.value = st.area || ""; F.fence.value = st.fence || "";
+  $("#areaLabel").textContent = km ? "सड़क की लंबाई (कि.मी.)" : "रोपण रकबा (हे.)";
+  $("#densLabel").textContent = `पौधे प्रति ${m.base}`;
+  $("#fenceWrap").hidden = !m.fence; $("#nyWrap").hidden = m.years.length < 20;
+}
+
+function rowHTML(r) {
+  if (r.s !== undefined) return `<tr class="sec"><td></td><td></td><td colspan="7">${esc(r.s)}</td><td class="act"></td></tr>`;
+  const inp = (k, v) => `<input id="${k}${r.id}" data-id="${r.id}" data-k="${k}" type="number" min="0" step="any" value="${+v.toFixed(4)}" class="${r.changed[k] ? "chg" : ""}" aria-label="${k === "q" ? "मात्रा" : "दर"}, ${esc(r.d.slice(0, 40))}">`;
+  const off = `<button type="button" data-off="${r.id}" title="${r.off ? "वापस जोड़ें" : "हटाएँ"}" aria-label="${r.off ? "वापस जोड़ें" : "हटाएँ"}: ${esc(r.d.slice(0, 40))}">${r.off ? "↺" : "✕"}</button>`;
+  return `<tr class="${r.off ? "off" : ""}"><td class="n">${r.no ?? ""}</td><td class="code">${esc(r.c)}</td>
+    <td><span contenteditable="plaintext-only" role="textbox" aria-label="कार्य विवरण" data-d="${r.id}" class="${r.changed.d && !r.extra ? "chg" : ""}">${esc(r.d)}</span>${r.n ? `<span class="note">${esc(r.n)}</span>` : ""}</td>
+    <td class="n">${r.pct ? "" : inp("q", r.qty)}</td><td>${r.pct ? "" : esc(r.u)}</td><td class="n">${inp("r", r.rate)}</td>
+    <td>${r.pct ? "% (फेंसिंग)" : esc(r.rl)}</td><td class="n">${r.days ? num(r.days, 2) : ""}</td><td class="n">${r.off ? "" : inr(r.amt)}</td><td class="act">${off}</td></tr>`;
+}
+
+function infoPairs() {
+  const { m, plants, fence } = est, km = m.base !== "हे.";
+  return [[km ? "सड़क की लंबाई" : "रोपण रकबा", `${num(st.area)} ${m.base}`], ["कुल पौधे", `${inr(plants)} (${inr(st.density)} प्रति ${m.base})`],
+    ["रोपण अंतराल", m.spacing], ["मजदूरी दर", `₹${num(st.wage, 2)} प्रति दिवस`],
+    ["रोपण स्थल", st.site], ["परिक्षेत्र", st.range], ["कक्ष क्रमांक", st.comp], ["कक्ष का रकबा", st.comparea && `${st.comparea} हे.`],
+    ...(m.fence ? [["फेंसिंग लंबाई", `${inr(fence)} र.मी.${st.fence > 0 ? " (GPS परिधि)" : " (अनुमानित)"}`], ["नार्म्स आधार", `${m.sub}, वर्ष 2026-27`]] : [["नार्म्स आधार", `${m.sub}, वर्ष 2026-27`], ["", ""]])];
+}
+const heads = ["क्र.", "कार्य दर क्र.", "कार्य विवरण", "मात्रा", "इकाई", "दर", "दर इकाई", "कुल मा.दि.", "राशि (₹)"];
+const rangeNames = () => `${YEAR_NAMES[0]} से ${YEAR_NAMES[est.years.length - 1]} वर्ष`;
+
+function render() {
+  const m = NORMS[st.model], ready = st.area > 0 && st.density > 0 && st.wage > 0;
+  $("#warn").innerHTML = warnings(m, st).map(([k, t]) => `<p class="${k}">${esc(t)}</p>`).join("");
+  $("#xlsx").disabled = $("#print").disabled = !ready;
+  try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* private window: the file button still works */ }
+  if (!ready) {
+    $("#summary").innerHTML = "";
+    $("#sheet").innerHTML = `<p class="empty">${esc(m.name)} का प्राक्कलन बनाने के लिए ${m.base === "हे." ? "रोपण रकबा" : "सड़क की लंबाई"}, पौधों की संख्या और मजदूरी दर भरें।</p>`;
+    return;
+  }
+  est = estimate(NORMS, st);
+  const { plants, years, total } = est, max = Math.max(...years.map(y => y.total), 1);
+  $("#summary").innerHTML = `<div class="big"><strong>₹${inr(total)}</strong><span>प्रति ${m.base} ₹${inr(total / st.area)}</span><span>प्रति पौधा ₹${num(total / plants, 2)}</span></div>
+    <nav class="years" aria-label="वर्षवार व्यय">${years.map((y, i) => `<a href="#y${i}" title="${y.name} (${y.fy}): ₹${inr(y.total)}"><i style="height:${y.total / max * 66}px"></i>${i + 1}</a>`).join("")}</nav>`;
+  const info = infoPairs();
+  let h = `<h2>परियोजना प्राक्कलन</h2>${st.agency ? `<p class="agency">${esc(st.agency)}</p>` : ""}${st.title ? `<h3>${esc(st.title)}</h3>` : ""}<h3>${esc(m.name)}</h3><table class="info"><tbody>`;
+  for (let i = 0; i < info.length; i += 2) h += `<tr>${[info[i], info[i + 1]].map(([a, b]) => `<th scope="row">${a}</th><td>${esc(b)}</td>`).join("")}</tr>`;
+  h += "</tbody></table>";
+  years.forEach((y, i) => {
+    h += `<table class="yr" id="y${i}"><caption>${y.name} (${y.fy})</caption><thead><tr>${heads.map(t => `<th scope="col">${t}</th>`).join("")}<th class="act"></th></tr></thead><tbody>${y.rows.map(rowHTML).join("")}
+      <tr class="sum"><td colspan="7">कार्य योग</td><td class="n">${num(y.days, 2)}</td><td class="n">${inr(y.sum)}</td><td class="act"></td></tr>
+      ${y.pct ? `<tr class="esc"><td colspan="7">सामग्री/मजदूरी दरों में आकस्मिक वृद्धि ${num(y.pct)}%</td><td></td><td class="n">${inr(y.escAmt)}</td><td class="act"></td></tr>` : ""}
+      <tr class="sum tot"><td colspan="7">${y.name} का कुल व्यय</td><td></td><td class="n">${inr(y.total)}</td><td class="act"></td></tr></tbody></table>
+      <div class="add"><button type="button" data-add="${i}" data-md="0">सामग्री की पंक्ति जोड़ें</button><button type="button" data-add="${i}" data-md="1">मजदूरी की पंक्ति जोड़ें</button></div>`;
+  });
+  h += `<table class="yr gosh"><caption>वर्षवार व्यय का गोशवारा</caption><thead><tr><th>क्र.</th><th>वर्ष</th><th>राशि (₹)</th><th>प्रति ${m.base} (₹)</th><th>प्रति पौधा (₹)</th></tr></thead><tbody>
+    ${years.map((y, i) => `<tr><td class="n">${i + 1}</td><td>${y.name} (${y.fy})</td><td class="n">${inr(y.total)}</td><td class="n">${inr(y.total / st.area)}</td><td class="n">${num(y.total / plants, 2)}</td></tr>`).join("")}
+    <tr class="sum tot"><td colspan="2">महायोग (${rangeNames()})</td><td class="n">${inr(total)}</td><td class="n">${inr(total / st.area)}</td><td class="n">${num(total / plants, 2)}</td></tr></tbody></table>
+    <div class="sign">${signs().map(([a, b]) => `<div>${a}<span>${esc(b)}</span></div>`).join("")}</div>`;
+  $("#sheet").innerHTML = h;
+}
+const signs = () => [["वन परिक्षेत्र अधिकारी", st.range || ""], ["उपवनमण्डलाधिकारी", st.subdiv || ""], ["वनमण्डलाधिकारी", st.division ? `${st.division} वनमण्डल` : ""]];
+
+// Redraw after the browser has moved focus, then put focus back on the same cell.
+function redraw() {
+  setTimeout(() => { const id = document.activeElement?.id; render(); if (id && /^[qr]\d/.test(id)) { const e = document.getElementById(id); e?.focus({ preventScroll: true }); e?.select(); } });
+}
+
+F.model.innerHTML = Object.entries(NORMS).map(([k, m]) => `<option value="${k}">${m.name} (${m.sub})</option>`).join("");
+F.fy.innerHTML = Array.from({ length: 8 }, (_, i) => thisFY() - 2 + i).map(y => `<option value="${y}">${y}-${String((y + 1) % 100).padStart(2, "0")}</option>`).join("");
+
+form.addEventListener("submit", e => e.preventDefault());
+form.addEventListener("input", e => {
+  const k = e.target.name, v = e.target.value;
+  if (k === "model") {
+    const edited = Object.keys(st.ov).length || Object.values(st.extra).some(x => x.length);
+    if (edited && !confirm("कार्य का प्रकार बदलने पर पंक्तियों में किए गए बदलाव हट जाएँगे। आगे बढ़ें?")) { e.target.value = st.model; return; }
+    const sameUnit = NORMS[v].base === NORMS[st.model].base;      // hectares do not carry over to a road length
+    st = { ...st, model: v, ...defaults(v), ...(sameUnit ? {} : { area: 0, fence: 0 }) }; fillForm();
+  } else if (NUMS.includes(k)) st[k] = Math.max(0, parseFloat(v) || 0);
+  else {
+    st[k] = v;
+    if (k === "range" && SUBDIV[v]) F.subdiv.value = st.subdiv = SUBDIV[v];
+  }
+  render();
+});
+
+const set = (id, patch) => { st.ov[id] = { ...st.ov[id], ...patch }; for (const k in st.ov[id]) if (st.ov[id][k] === undefined) delete st.ov[id][k]; if (!Object.keys(st.ov[id]).length) delete st.ov[id]; };
+$("#sheet").addEventListener("change", e => {
+  const { id, k } = e.target.dataset; if (!k) return;
+  const v = parseFloat(e.target.value);
+  set(id, { [k]: v >= 0 ? v : undefined });      // clearing a cell brings the norm figure back
+  redraw();
+});
+$("#sheet").addEventListener("focusout", e => {
+  const id = e.target.dataset?.d; if (!id) return;
+  const row = est.years.flatMap(y => y.rows).find(r => r.id === id), t = e.target.textContent.trim();
+  if (row && t !== row.d) { set(id, { d: t || undefined }); redraw(); }
+});
+$("#sheet").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.off) { const id = b.dataset.off; set(id, { off: st.ov[id]?.off ? undefined : true }); render(); }
+  if (b.dataset.add) {
+    const y = b.dataset.add, list = st.extra[y] ||= [], id = Math.max(0, ...list.map(r => r.id)) + 1;
+    list.push(newRow(id, b.dataset.md === "1")); render();
+    const d = $(`[data-d="${y}.x${id}"]`); d.focus(); getSelection().selectAllChildren(d);
+  }
+});
+
+const fileName = ext => [NORMS[st.model].name, st.comp, `${st.area} ${NORMS[st.model].base}`].filter(Boolean).join(" ").replace(/[\\/:*?"<>|]/g, "-").replace(/\.$/, "") + "." + ext;
+function download(blob, name) {
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+$("#new").onclick = () => { if (confirm("यह प्राक्कलन हटाकर नया शुरू करें? ज़रूरी हो तो पहले फ़ाइल सहेजें।")) { st = blank(); fillForm(); render(); } };
+$("#save").onclick = () => download(new Blob([JSON.stringify(st, null, 1)], { type: "application/json" }), fileName("json"));
+$("#open").onclick = () => $("#file").click();
+$("#file").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try { st = accept(JSON.parse(await f.text())); fillForm(); render(); }
+  catch { alert("यह फ़ाइल नहीं खुली। 'फ़ाइल सहेजें' से बनी .json फ़ाइल चुनें।"); }
+};
+$("#print").onclick = () => { const t = document.title; document.title = fileName("").slice(0, -1); print(); document.title = t; };
+
+$("#xlsx").onclick = async () => {
+  try {
+    if (!window.ExcelJS) await new Promise((ok, no) => document.head.append(Object.assign(document.createElement("script"), { src: "vendor/exceljs.min.js", onload: ok, onerror: no })));
+    const buf = await buildWorkbook(ExcelJS).xlsx.writeBuffer();
+    download(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), fileName("xlsx"));
+  } catch (err) { console.error(err); alert("Excel फ़ाइल नहीं बनी। पेज दोबारा खोलकर फिर कोशिश करें।"); }
+};
+
+// Same sheet as on screen, with live formulas so the office can keep working in Excel.
+function buildWorkbook(X) {
+  const wb = new X.Workbook(), ws = wb.addWorksheet("प्राक्कलन", { views: [{ showGridLines: false }], pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: .4, right: .4, top: .5, bottom: .5, header: .2, footer: .25 } }, headerFooter: { oddFooter: "&Cपृष्ठ &P / &N" } });
+  const W = [6, 15, 60, 12, 11, 11, 15, 11, 15]; ws.columns = W.map(width => ({ width }));
+  const line = { style: "thin", color: { argb: "FF777777" } }, box = { top: line, left: line, bottom: line, right: line };
+  const INR = '[>=10000000]##\\,##\\,##\\,##0;[>=100000]##\\,##\\,##0;##,##0';
+  let r = 0;
+  const put = (vals, o = {}) => {
+    const row = ws.getRow(++r); let lines = 1;
+    for (let c = 1; c <= 9; c++) {
+      const cell = row.getCell(c), v = vals[c - 1];
+      if (v !== undefined && v !== "") cell.value = v;
+      cell.font = { name: "Mangal", size: o.size || 10, bold: !!o.bold };
+      cell.alignment = { vertical: "middle", wrapText: true, horizontal: o.align?.[c] || ([1, 4, 6, 8, 9].includes(c) ? "right" : "left"), indent: !o.align?.[c] && [2, 5, 7].includes(c) ? 1 : 0 };
+      if (!o.plain) cell.border = box;
+      if (o.fill) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: o.fill } };
+      if (o.fmt?.[c]) cell.numFmt = o.fmt[c];
+    }
+    for (const [a, b] of o.merge || []) ws.mergeCells(r, a, r, b);
+    vals.forEach((v, i) => { if (typeof v === "string") { const m = (o.merge || []).find(([a]) => a === i + 1), w = m ? W.slice(m[0] - 1, m[1]).reduce((x, y) => x + y) : W[i]; lines = Math.max(lines, Math.ceil(v.replace(/\p{M}/gu, "").length / (w * .8))); } });
+    row.height = Math.max((o.size || 10) * 1.7, lines * 17 + 3);
+    return r;
+  };
+  const fx = (formula, result) => ({ formula, result }), C = { 1: "center" }, m = est.m;
+  const title = (t, size) => t && put([t], { plain: 1, bold: 1, size, merge: [[1, 9]], align: C });
+  title("परियोजना प्राक्कलन", 15); title(st.agency, 11); title(st.title, 12); title(m.name, 13);
+  let wageAt; const info = infoPairs();
+  for (let i = 0; i < info.length; i += 2) {
+    const [a, b] = info[i], [c, d] = info[i + 1], wage = c === "मजदूरी दर";
+    put([a, , , b, , c === "मजदूरी दर" ? "मजदूरी दर (₹/दिवस)" : c, , , wage ? st.wage : d], { merge: [[1, 3], [4, 5], [6, 8]], align: { 1: "left", 4: "left", 6: "left", 9: "left" } });
+    if (wage) wageAt = `$I$${r}`;
+  }
+  const num4 = { 4: "#,##0.###", 6: "#,##0.00##", 8: "#,##0.00", 9: INR }, tots = [];
+  est.years.forEach(y => {
+    put([], { plain: 1 });
+    put([`${y.name} (${y.fy})`], { bold: 1, size: 13, fill: "FFDBE7D3", merge: [[1, 9]], align: C });
+    put(heads, { bold: 1, fill: "FFF3F6F0", align: Object.fromEntries(heads.map((_, i) => [i + 1, "center"])) });
+    const first = r + 1; let sec = [];
+    for (const x of y.rows) {
+      if (x.off) continue;
+      if (x.s !== undefined) { sec = []; put([, , x.s], { bold: 1, fill: "FFF7F9F5", merge: [[3, 9]] }); continue; }
+      const n = r + 1;
+      if (x.pct) { put([x.no, x.c, x.d, , , x.rate, "% (फेंसिंग)", , fx(sec.length ? `ROUND((${sec.map(k => "I" + k).join("+")})*F${n}/100,0)` : "0", x.amt)], { fmt: num4 }); continue; }
+      const rate = x.mode === "mixed" ? fx(`${m.years[+x.id.split(".")[0]][+x.id.split(".")[1]].rs}+0.25*${wageAt}`, x.rate) : x.rate;
+      const days = x.mode === "md" ? fx(`ROUND(D${n}*F${n}/${x.per},2)`, x.days) : undefined;
+      put([x.no, x.c, x.d, x.qty, x.u, rate, x.rl, days, fx(x.mode === "md" ? `ROUND(H${n}*${wageAt},0)` : `ROUND(D${n}*F${n},0)`, x.amt)], { fmt: num4 });
+      sec.push(n);
+    }
+    const last = r, lab = { merge: [[1, 7]], fmt: num4, align: { 1: "right" } };
+    const s = put(["कार्य योग", , , , , , , fx(`SUM(H${first}:H${last})`, y.days), fx(`SUM(I${first}:I${last})`, y.sum)], { ...lab, bold: 1 });
+    let f = `I${s}`;
+    if (y.pct) f += `+I${put([`सामग्री/मजदूरी दरों में आकस्मिक वृद्धि ${num(y.pct)}%`, , , , , , , , fx(`ROUND(I${s}*${y.pct}/100,0)`, y.escAmt)], lab)}`;
+    tots.push(put([`${y.name} का कुल व्यय`, , , , , , , , fx(f, y.total)], { ...lab, bold: 1, fill: "FFEAF1E5" }));
+  });
+  put([], { plain: 1 });
+  put(["वर्षवार व्यय का गोशवारा"], { bold: 1, size: 13, fill: "FFDBE7D3", merge: [[1, 9]], align: C });
+  const g = { merge: [[2, 3], [4, 5], [6, 7], [8, 9]], fmt: { 4: INR, 6: INR, 8: "#,##0.00" }, align: { 2: "left", 4: "right", 6: "right", 8: "right" } };
+  put(["क्र.", "वर्ष", , "राशि (₹)", , `प्रति ${m.base} (₹)`, , "प्रति पौधा (₹)"], { ...g, bold: 1, fill: "FFF3F6F0" });
+  const g0 = r + 1, per = (n, v) => [fx(`ROUND(D${n}/${st.area},0)`, rnd(v / st.area)), , fx(`ROUND(D${n}/${est.plants},2)`, rnd(v / est.plants, 2))];
+  est.years.forEach((y, i) => put([i + 1, `${y.name} (${y.fy})`, , fx(`I${tots[i]}`, y.total), , ...per(r + 1, y.total)], g));
+  put([, `महायोग (${rangeNames()})`, , fx(`SUM(D${g0}:D${r})`, est.total), , ...per(r + 1, est.total)], { ...g, bold: 1, fill: "FFEAF1E5" });
+  put([], { plain: 1 }); ws.getRow(r).height = 50;
+  const S = signs(), sg = { plain: 1, merge: [[1, 3], [4, 6], [7, 9]], align: { 1: "center", 4: "center", 7: "center" } };
+  put([S[0][0], , , S[1][0], , , S[2][0]], { ...sg, bold: 1 }); put([S[0][1], , , S[1][1], , , S[2][1]], sg);
+  return wb;
+}
+
+try { const saved = localStorage.getItem(KEY); if (saved) st = accept(JSON.parse(saved)); } catch { st = blank(); }
+fillForm(); render();

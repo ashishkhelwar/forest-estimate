@@ -1,0 +1,69 @@
+// Pure estimate arithmetic. Used by the page, the Excel export and test.js.
+const YEAR_NAMES = ["प्रथम", "द्वितीय", "तृतीय", "चतुर्थ", "पंचम", "षष्ठम", "सप्तम", "अष्टम", "नवम", "दशम", "ग्यारहवाँ", "बारहवाँ", "तेरहवाँ",
+  "चौदहवाँ", "पन्द्रहवाँ", "सोलहवाँ", "सत्रहवाँ", "अठारहवाँ", "उन्नीसवाँ", "बीसवाँ"];
+const rnd = (x, n = 0) => Math.round((x + Number.EPSILON * Math.sign(x)) * 10 ** n + 1e-7) / 10 ** n;
+
+// Shortest boundary that can enclose the area (a circle), in metres.
+const minFence = ha => 2 * Math.sqrt(Math.PI * ha * 10000);
+
+// Fencing length when no GPS perimeter is given. Talika 8/9/13 footnote: 5 ha 160, 10 ha 115, 15 ha 95, 20 ha and above 85 rm/ha.
+// The norms give nothing below 5 ha, so a square plot is assumed there.
+function normFence(m, ha) {
+  if (!m.perim) return Math.round(m.fence * ha);
+  if (ha < 5) return Math.round(400 * Math.sqrt(ha));
+  const t = [[5, 160], [10, 115], [15, 95], [20, 85]];
+  if (ha >= 20) return Math.round(85 * ha);
+  const i = t.findIndex(([a]) => ha < a), [a0, v0] = t[i - 1], [a1, v1] = t[i];
+  return Math.round(ha * (v0 + (v1 - v0) * (ha - a0) / (a1 - a0)));
+}
+
+// st: {model, area, density, fence (0 = use norms), wage, esc (% per year), fy (start year), ny, ov: {"year.row": {q, r, d, off}}, extra: {year: [row]}}
+function estimate(norms, st) {
+  const m = norms[st.model], plants = Math.round(st.area * st.density);
+  const fence = st.fence > 0 ? st.fence : normFence(m, st.area);
+  const driver = { ha: st.area, plant: plants, fence, fix: 1 };
+  const years = m.years.slice(0, st.ny || m.years.length).map((src, yi) => {
+    const extra = (st.extra?.[yi] || []);
+    const rows = [...src, ...(extra.length ? [{ s: "अन्य कार्य" }, ...extra.map(r => ({ ...r, extra: 1 }))] : [])];
+    let section = 0, no = 0, days = 0, sum = 0;
+    const out = rows.map((r, i) => {
+      if (r.s !== undefined) { section = 0; return r; }
+      const id = `${yi}.${r.extra ? "x" + r.id : i}`, o = st.ov?.[id] || {};
+      const x = { ...r, id, d: o.d ?? r.d, off: !!o.off, changed: {} };
+      if (r.pct) {
+        x.rate = o.r ?? r.pct; x.base = section; x.amt = rnd(section * x.rate / 100);
+      } else {
+        const q0 = r.q * driver[r.by || "fix"];
+        x.qty = o.q ?? (r.int ? Math.round(q0) : rnd(q0, 3));
+        // A rate can be man-days, rupees, or (fencing lump sum) rupees that include 0.25 man-day per metre.
+        const mixed = r.md > 0 && r.rs > 0;
+        x.mode = mixed ? (o.r === undefined ? "mixed" : "rs") : r.md > 0 ? "md" : "rs";
+        x.rate = o.r ?? (mixed ? r.rs + r.md * st.wage : r.md || r.rs);
+        if (x.mode === "md") { x.days = rnd(x.qty * x.rate / r.per, 2); x.amt = rnd(x.days * st.wage); }
+        else x.amt = rnd(x.qty * x.rate);
+        x.changed.q = o.q !== undefined;
+      }
+      x.changed.r = o.r !== undefined; x.changed.d = o.d !== undefined;
+      if (x.off) { x.amt = 0; x.days = 0; return x; }
+      if (!r.pct) section += x.amt;
+      x.no = ++no; days += x.days || 0; sum += x.amt;
+      return x;
+    });
+    const pct = yi * st.esc, escAmt = rnd(sum * pct / 100), total = sum + escAmt;
+    return { name: `${YEAR_NAMES[yi]} वर्ष`, fy: `${st.fy + yi}-${String((st.fy + yi + 1) % 100).padStart(2, "0")}`, rows: out, days: rnd(days, 2), sum, pct, escAmt, total };
+  });
+  return { m, plants, fence, years, total: years.reduce((a, y) => a + y.total, 0) };
+}
+
+function warnings(m, st) {
+  const w = [];
+  if (!(st.area > 0)) return [["stop", `${m.base === "हे." ? "रकबा" : "लंबाई"} भरें।`]];
+  if (m.fence && m.base === "हे.") {
+    const min = Math.ceil(minFence(st.area));
+    if (st.fence > 0 && st.fence < min) w.push(["stop", `${st.area} हे. को घेरने के लिए कम से कम ${min.toLocaleString("en-IN")} र.मी. फेंसिंग चाहिए। भरी गई लंबाई ${st.fence.toLocaleString("en-IN")} र.मी. जाँचें।`]);
+    if (!(st.fence > 0)) w.push(["note", st.area < 5 && m.perim ? "फेंसिंग लंबाई वर्गाकार क्षेत्र मानकर ली गई है। GPS परिधि भरें।" : "फेंसिंग लंबाई नार्म्स के औसत से ली गई है। GPS परिधि भरें।"]);
+  }
+  if (st.model === "t8" && st.area > 10) w.push(["stop", "10 हे. से बड़े सिंचित रोपण के लिए पहले PCCF का अनुमोदन आवश्यक है (तालिका-8, टीप 4)।"]);
+  return w;
+}
+if (typeof module !== "undefined") module.exports = { estimate, warnings, normFence, minFence, rnd };
