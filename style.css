@@ -56,6 +56,7 @@ td input:hover { border-color: #b9c3cf; }
 .chg, td input.chg { color: var(--red); font-weight: 600; }
 [contenteditable]:hover { background: #f5f8f2; }
 .note { display: block; font-size: 13px; color: #805d00; }
+.spec { display: block; width: 100%; min-height: 34px; margin-bottom: 4px; padding: 2px 6px; border: 1px solid #8a9a83; border-radius: 3px; background: #fff; font-size: 14px; }
 .act { width: 34px; padding: 0; text-align: center; border: 0; }
 .act button { width: 32px; height: 32px; border: 0; background: none; color: var(--soft); cursor: pointer; font-size: 17px; line-height: 1; }
 .act button:hover { color: var(--red); }
@@ -82,7 +83,7 @@ td input:hover { border-color: #b9c3cf; }
 @media print {
   @page { size: A4; margin: 11mm 10mm 13mm; @bottom-center { content: "पृष्ठ " counter(page) " / " counter(pages); font-size: 9pt; } }
   body { background: #fff; color: #000; }
-  .bar, form, #summary, .act, .add, .note, .off { display: none !important; }
+  .bar, form, #summary, .act, .add, .note, .spec, .off { display: none !important; }
   .desk { display: block; padding: 0; max-width: none; }
   #sheet { padding: 0; box-shadow: none; overflow: visible; }
   table { font-size: 9pt; line-height: 1.3; }

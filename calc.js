@@ -26,10 +26,12 @@ function estimate(norms, st) {
     const extra = (st.extra?.[yi] || []);
     const rows = [...src, ...(extra.length ? [{ s: "अन्य कार्य" }, ...extra.map(r => ({ ...r, extra: 1 }))] : [])];
     let section = 0, no = 0, days = 0, sum = 0;
-    const out = rows.map((r, i) => {
-      if (r.s !== undefined) { section = 0; return r; }
-      const id = `${yi}.${r.extra ? "x" + r.id : i}`, o = st.ov?.[id] || {};
-      const x = { ...r, id, d: o.d ?? r.d, off: o.off ?? !!r.opt, changed: {} };
+    const out = rows.map((r0, i) => {
+      if (r0.s !== undefined) { section = 0; return r0; }
+      const id = `${yi}.${r0.extra ? "x" + r0.id : i}`, o = st.ov?.[id] || {};
+      const sel = r0.o ? (r0.f === undefined ? o : st.ov?.[`${yi}.${r0.f}`])?.o || 0 : 0;      // chosen specification
+      const r = { ...r0, ...r0.o?.[sel] }, off0 = !!(r.off || r.opt);
+      const x = { ...r, id, sel, d: o.d ?? r.d, off: o.off ?? off0, off0, changed: {} };
       if (r.pct) {
         x.rate = o.r ?? r.pct; x.base = section; x.amt = rnd(section * x.rate / 100);
       } else {

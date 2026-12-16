@@ -22,6 +22,8 @@ function accept(o) {
     for (const k of ["q", "r"]) if (Number.isFinite(v[k]) && v[k] >= 0) w[k] = v[k];
     if (typeof v.d === "string") w.d = v.d;
     if (typeof v.off === "boolean") w.off = v.off;
+    const [y, i] = id.split("."), o = NORMS[s.model].years[y]?.[i]?.o;
+    if (Number.isInteger(v.o) && v.o > 0 && v.o < (o?.length || 0)) w.o = v.o;
     s.ov[id] = w;
   }
   for (const [y, list] of Object.entries(o.extra || {})) if (/^\d+$/.test(y) && Array.isArray(list))
@@ -42,10 +44,11 @@ function fillForm() {
 function rowHTML(r) {
   if (r.s !== undefined) return `<tr class="sec${r.off ? " off" : ""}"><td></td><td></td><td colspan="7">${esc(r.s)}</td><td class="act"></td></tr>`;
   const inp = (k, v) => `<input id="${k}${r.id}" data-id="${r.id}" data-k="${k}" type="number" min="0" step="any" value="${+v.toFixed(4)}" class="${r.changed[k] ? "chg" : ""}" aria-label="${k === "q" ? "मात्रा" : "दर"}, ${esc(r.d.slice(0, 40))}">`;
+  const pick = r.o && r.f === undefined ? `<select class="spec${r.sel ? " chg" : ""}" id="o${r.id}" data-o="${r.id}" aria-label="विनिर्देश चुनें: ${esc(r.d.slice(0, 40))}">${r.o.map((x, i) => `<option value="${i}"${i === r.sel ? " selected" : ""}>${esc(x.t)}</option>`).join("")}</select>` : "";
   const act = r.off ? (r.opt ? "जोड़ें" : "वापस जोड़ें") : "हटाएँ";
   const off = `<button type="button" data-off="${r.id}" title="${act}" aria-label="${act}: ${esc(r.d.slice(0, 40))}">${r.off ? (r.opt ? "+" : "↺") : "✕"}</button>`;
   return `<tr class="${r.off ? "off" : ""}${r.opt ? " opt" : ""}"><td class="n">${r.no ?? ""}</td><td class="code">${esc(r.c)}</td>
-    <td><span contenteditable="plaintext-only" role="textbox" aria-label="कार्य विवरण" data-d="${r.id}" class="${r.changed.d && !r.extra ? "chg" : ""}">${esc(r.d)}</span>${r.n ? `<span class="note">${esc(r.n)}</span>` : ""}</td>
+    <td>${pick}<span contenteditable="plaintext-only" role="textbox" aria-label="कार्य विवरण" data-d="${r.id}" class="${r.changed.d && !r.extra ? "chg" : ""}">${esc(r.d)}</span>${r.n ? `<span class="note">${esc(r.n)}</span>` : ""}</td>
     <td class="n">${r.pct ? "" : inp("q", r.qty)}</td><td>${r.pct ? "" : esc(r.u)}</td><td class="n">${inp("r", r.rate)}</td>
     <td>${r.pct ? "% (फेंसिंग)" : esc(r.rl)}</td><td class="n">${r.days ? num(r.days, 2) : ""}</td><td class="n">${r.off ? "" : inr(r.amt)}</td><td class="act">${off}</td></tr>`;
 }
@@ -95,7 +98,7 @@ const signs = () => [["वन परिक्षेत्र अधिकार�
 
 // Redraw after the browser has moved focus, then put focus back on the same cell.
 function redraw() {
-  setTimeout(() => { const id = document.activeElement?.id; render(); if (id && /^[qr]\d/.test(id)) { const e = document.getElementById(id); e?.focus({ preventScroll: true }); e?.select(); } });
+  setTimeout(() => { const id = document.activeElement?.id; render(); if (id && /^[qro]\d/.test(id)) { const e = document.getElementById(id); e?.focus({ preventScroll: true }); e?.select?.(); } });
 }
 
 F.model.innerHTML = Object.entries(NORMS).map(([k, m]) => `<option value="${k}">${m.name} (${m.sub})</option>`).join("");
@@ -119,7 +122,14 @@ form.addEventListener("input", e => {
 
 const set = (id, patch) => { st.ov[id] = { ...st.ov[id], ...patch }; for (const k in st.ov[id]) if (st.ov[id][k] === undefined) delete st.ov[id][k]; if (!Object.keys(st.ov[id]).length) delete st.ov[id]; };
 $("#sheet").addEventListener("change", e => {
-  const { id, k } = e.target.dataset; if (!k) return;
+  const { id, k, o } = e.target.dataset;
+  if (o) {                                        // a new specification brings its own quantity, rate and text, also on rows that depend on it
+    const [y, i] = o.split("."), clear = { q: undefined, r: undefined, d: undefined };
+    set(o, { ...clear, o: +e.target.value || undefined });
+    NORMS[st.model].years[y].forEach((r, j) => { if (r.f === +i) set(`${y}.${j}`, { ...clear, off: undefined }); });
+    return redraw();
+  }
+  if (!k) return;
   const v = parseFloat(e.target.value);
   set(id, { [k]: v >= 0 ? v : undefined });      // clearing a cell brings the norm figure back
   redraw();
@@ -131,7 +141,7 @@ $("#sheet").addEventListener("focusout", e => {
 });
 $("#sheet").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.off) { const id = b.dataset.off, r = est.years.flatMap(y => y.rows).find(x => x.id === id), off = !r.off; set(id, { off: off === !!r.opt ? undefined : off }); render(); }
+  if (b.dataset.off) { const id = b.dataset.off, r = est.years.flatMap(y => y.rows).find(x => x.id === id), off = !r.off; set(id, { off: off === r.off0 ? undefined : off }); render(); }
   if (b.dataset.add) {
     const y = b.dataset.add, list = st.extra[y] ||= [], id = Math.max(0, ...list.map(r => r.id)) + 1;
     list.push(newRow(id, b.dataset.md === "1")); render();
@@ -205,7 +215,7 @@ function buildWorkbook(X) {
       if (x.s !== undefined) { sec = []; put([, , x.s], { bold: 1, fill: "FFF7F9F5", merge: [[3, 9]] }); continue; }
       const n = r + 1;
       if (x.pct) { put([x.no, x.c, x.d, , , x.rate, "% (फेंसिंग)", , fx(sec.length ? `ROUND((${sec.map(k => "I" + k).join("+")})*F${n}/100,0)` : "0", x.amt)], { fmt: num4 }); continue; }
-      const rate = x.mode === "mixed" ? fx(`${m.years[+x.id.split(".")[0]][+x.id.split(".")[1]].rs}+0.25*${wageAt}`, x.rate) : x.rate;
+      const rate = x.mode === "mixed" ? fx(`${x.rs}+${x.md}*${wageAt}`, x.rate) : x.rate;
       const days = x.mode === "md" ? fx(`ROUND(D${n}*F${n}/${x.per},2)`, x.days) : undefined;
       put([x.no, x.c, x.d, x.qty, x.u, rate, x.rl, days, fx(x.mode === "md" ? `ROUND(H${n}*${wageAt},0)` : `ROUND(D${n}*F${n},0)`, x.amt)], { fmt: num4 });
       sec.push(n);

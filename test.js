@@ -49,6 +49,17 @@ assert.deepEqual(estimate(N, { ...st, area: 1.4, fence: 440, ov: {} }).years.sli
 const plain = estimate(N, { ...st, area: 10, fence: 0, ov: {} }).years[0].rows;
 assert(plain.filter(r => r.opt).length === 8 && plain.filter(r => r.opt).every(r => r.off && r.amt === 0) && plain.filter(r => r.s).at(-1).off);
 
+// 2c. Choosing a specification gives the sanctioned or printed figure, and rows that depend on it follow.
+const pickRow = (t, label) => { const r = N.campa.years[0][+row(t).slice(2)], i = r.o.findIndex(x => x.t.startsWith(label)); assert(i > 0, label); return { [row(t)]: { o: i } }; };
+const y1 = (area, fence, ov) => estimate(N, { ...st, area, fence, ov }).years[0].rows.filter(r => r.d), amt = (rows, t) => rows.find(r => r.d.includes(t));
+assert.equal(amt(y1(1.4, 440, pickRow("चैनलिंक जाली क्रय", "50×50")), "चैनलिंक जाली क्रय").amt, 285817);
+const pit60 = y1(32, 3689, pickRow("गड्ढा खुदाई", "60×60×60"));
+assert.deepEqual([amt(pit60, "गड्ढा खुदाई").amt, amt(pit60, "उपजाऊ मिट्टी").qty], [1393920, 3456]);
+const rcc = y1(5, 100, pickRow("पोल क्रय", "आर.सी.सी."));
+assert.deepEqual([amt(rcc, "पोल क्रय").amt, amt(rcc, "सीमेंट कांक्रीट (20").qty], [13200, 2.928]);
+assert(amt(y1(5, 1000, pickRow("चैनलिंक जाली क्रय", "कांटातार")), "इनेमल").off);
+for (const m of Object.values(N)) for (const y of m.years) y.forEach(r => { if (r.f !== undefined) assert.equal(r.o.length, y[r.f].o.length); });
+
 // 3. Sample: 440 rm needs 161 poles; percentages apply to the fencing section only.
 const s = estimate(N, { ...st, area: 1.4, fence: 440, ov: {} }).years[0].rows;
 assert.equal(s.find(r => r.d?.includes("पोल क्रय")).qty, 161);
