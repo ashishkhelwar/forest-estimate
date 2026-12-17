@@ -6,7 +6,7 @@ const N = require("./norms.js"), { estimate, limits, warnings, normFence, minFen
 //    (up to half a day's wage), and costs two Talika-8 rows at an old wage of 318 instead of 365.
 let rows = 0;
 for (const [k, m] of Object.entries(N)) {
-  if (["campa", "rdf", "rdbf", "anr", "pwc", "wsm"].includes(k)) continue;
+  if (["campa", "rdf", "rdbf", "anr", "pwc", "wsm", "smc"].includes(k)) continue;
   const e = estimate(N, { model: k, area: 1, density: m.plants, fence: m.fence, wage: 365, esc: 0, fy: 2026 });
   e.years.forEach((y, i) => {
     let old = 0;
@@ -109,6 +109,11 @@ const pw = (y, t) => { const i = N.pwc.years[y].findIndex(r => r.d?.includes(t))
 const pst = (area, ov) => ({ model: "pwc", area, density: 0, fence: 0, wage: 365, esc: 0, fy: 2026, ov }), pwc = (area, ov) => estimate(N, pst(area, ov));
 pwc(100, {}).years.forEach((y, i) => assert(Math.abs(y.total - [51100, 430700, 45351.25, 38325][i]) <= 1, `PWC year ${i + 1}: ${y.total}`));
 assert.deepEqual(N.wsm.years, N.pwc.years);
+// SMC: Talika 6 at 100 ha, and each year's budget; work listed structure by structure carries its 5% upkeep into year 3.
+const sm = (area, ov) => estimate(N, { ...pst(area, ov), model: "smc" }), sr = (y, t) => `${y}.${N.smc.years[y].findIndex(r => r.d?.includes(t))}`;
+sm(100, {}).years.forEach((y, i) => assert(Math.abs(y.total - [51100, 825812.5, 83493.75, 50370][i]) <= 1, `SMC year ${i + 1}: ${y.total}`));
+const counted = sm(100, { [sr(1, "भू-जल संरक्षण कार्य (")]: { o: 1, q: 200 }, [sr(1, "गेबियन")]: { off: false, q: 1 } });
+assert(Math.abs(counted.secs["1.0"] - (200 * 5.074 * 365 + 172455)) < 2); assert(Math.abs(counted.years[2].rows[2].amt - counted.secs["1.0"] * .05) < 1);
 const lsp = amt => ({ r: amt / 365 / 175.59 }), pov = { [pw(0, "सीमांकन")]: { q: 184.38 }, [pw(0, "सैम्पल")]: { q: 18 }, [pw(0, "मानचित्र")]: { q: 17304 / 365 / .25 },
   [pw(1, "भू-जल संरक्षण कार्य (")]: { o: 1, q: 40 }, [pw(1, ") 6 मी.")]: { q: 40 }, [pw(1, "कंटूर स्टोन")]: { q: 325 }, [pw(1, "स्टैगर्ड")]: { off: true }, [pw(1, "अन्य आकस्मिक")]: lsp(74993),
   [pw(2, "रखरखाव")]: { o: 1 }, [pw(2, "अन्य आकस्मिक")]: lsp(35009), [pw(3, "ग्रिड प्वाइंट")]: { q: 18 }, [pw(3, "अन्य आकस्मिक")]: lsp(47541) };
@@ -133,14 +138,14 @@ assert.deepEqual(y5.years.map(y => [y.i, y.fy, y.pct]), [[4, "2026-27", 0]]); as
 assert.equal(warnings(N.rdf, R5).length, 0); assert.equal(estimate(N, { ...pst(52.74, {}), from: 3, ny: 3 }).years[0].rows.find(r => r.pct).amt, 8759);
 // Fixed yearly budget: an estimate left as the norms have it never crosses it, at any area, fence type or wage.
 const stops = x => warnings(N[x.model], x).filter(w => w[2]).length;
-for (const k of ["rdf", "anr", "rdbf", "pwc", "wsm"]) for (const area of [.7, 7.15, 62.98, 175.59]) for (const wage of [355, 365]) {
+for (const k of ["rdf", "anr", "rdbf", "pwc", "wsm", "smc"]) for (const area of [.7, 7.15, 62.98, 175.59]) for (const wage of [355, 365]) {
   const q = { model: k, area, density: N[k].plants, fence: 0, wage, esc: 0, fy: 2026, ov: {} };
   assert.equal(stops(q), 0, `${k} ${area}`);
   N[k].years.forEach((rows, y) => rows.forEach((r, i) => { if (r.by === "fence" && r.o && r.f === undefined) r.o.forEach((_, o) => assert.equal(stops({ ...q, ov: { [`${y}.${i}`]: { o } } }), 0, `${k} fence ${o} at ${area}`)); }));
 }
 // Yearly budgets per hectare used throughout the division in 2026-27.
 const perHa = k => limits(N, { model: k, area: 100, density: N[k].plants, wage: 365, fy: 2026 }).map(l => Math.round(l.main / 100));
-assert.deepEqual([perHa("rdf"), perHa("anr"), perHa("pwc")], [[511, 6096, 3431, 5054, 2464, 2573], [6291, 3833, 4088, 2596, 2081, 3668], [511, 4307, 454, 383]]);
+assert.deepEqual([perHa("rdf"), perHa("anr"), perHa("pwc")], [[511, 6096, 3431, 5054, 2464, 2573], [6291, 3833, 4088, 2596, 2081, 3668], [511, 4307, 454, 383]]); assert.deepEqual(perHa("smc"), [511, 8258, 835, 504]);
 // Crossing it stops the estimate: too much fence, an added row, too many structures. A lower contingency brings it back.
 const R7 = { ...R1, area: 60, total: 0, fence: 0 }, cont = rr(1, "अन्य आकस्मिक");
 assert.equal(stops({ ...R7, fence: 7000 }), 2); assert.equal(stops({ ...R7, extra: { 4: [{ id: 1, d: "x", u: "नग", q: 1, rs: 500, md: 0, per: 1, rl: "₹" }] } }), 1);
