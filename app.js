@@ -12,6 +12,11 @@ let st = blank(), est;
 // A file or saved copy may be damaged or hand-edited: keep only known fields of the right type.
 function accept(o) {
   if (!o || typeof o !== "object" || !Object.hasOwn(NORMS, o.model)) throw new Error("bad");
+  // Files saved when the unirrigated format still offered a borewell or pump: such an estimate is an irrigated plantation, with only what it had.
+  if (o.model === "campa") {
+    const water = NORMS.campa.years[0].flatMap((r, i) => r.hid ? ["0." + i] : []), has = id => o.ov?.[id]?.off === false;
+    if (water.some(has)) o = { ...o, model: "campai", ov: { ...o.ov, ...Object.fromEntries(water.filter(id => !has(id)).map(id => [id, { off: true }])) } };
+  }
   const s = { ...blank(), model: o.model, ...defaults(o.model) };
   for (const k of NUMS) if (Number.isFinite(o[k]) && o[k] >= 0) s[k] = o[k];
   for (const k of TEXT) if (typeof o[k] === "string") s[k] = o[k];

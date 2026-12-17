@@ -13,7 +13,7 @@ Open `index.html` in a browser. There is nothing to install and no server. Entri
 
 | Model | Basis |
 |---|---|
-| Compensatory afforestation, 10 or 20 years | CAMPA project format |
+| Compensatory afforestation, unirrigated or irrigated (with borewell and pump), 10 or 20 years | CAMPA project format |
 | Irrigated mixed, unirrigated mixed, teak, roadside, river bank, bamboo | Norms tables 8–13 |
 | RDF, improvement of degraded forest (बिगड़े वनों का सुधार) | Norms table 3 (3A, 3B, 3C) |
 | RDBF, improvement of degraded bamboo forest (बिगड़े बांस वनों का सुधार) | Norms table 4 |

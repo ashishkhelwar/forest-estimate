@@ -37,7 +37,7 @@ function estimate(norms, st) {
       if (r0.s !== undefined) { section = 0; head = `${yi}.${i}`; return { ...r0, id: head }; }
       const id = `${yi}.${r0.extra ? "x" + r0.id : i}`, o = { ...st.ov?.[id] };
       const sel = r0.o ? (r0.f === undefined ? o : st.ov?.[r0.f])?.o || 0 : 0;      // chosen specification
-      const r = { ...r0, ...r0.o?.[sel] }, hid = r.when !== undefined && (st.ov?.[r.when]?.o || 0) !== r.is, off0 = !!(hid || r.off || r.opt || (r.by === "ha" && !st.area));
+      const r = { ...r0, ...r0.o?.[sel] }, hid = !!r.hid || (r.when !== undefined && (st.ov?.[r.when]?.o || 0) !== r.is), off0 = !!(hid || r.off || r.opt || (r.by === "ha" && !st.area));
       const x = { ...r, id, sel, lock: fixedRate(m, st.model, r), d: o.d ?? r.d, hid, off: hid || (o.off ?? off0), off0, changed: {} };
       if (x.lock) o.r = undefined;
       if (r.pct) {
@@ -93,7 +93,7 @@ const SLACK = 5;      // rupees, for rounding of man-days
 
 // Rates printed in the norms cannot be changed. Still open: rows priced from a site design, contingencies of works with a fixed budget
 // (they take up what is left), added rows, and market rates of the CAMPA format, which is not a norm table.
-const fixedRate = (m, k, r) => !r.extra && !r.est && (k === "campa" ? /^PCCF \d/.test(r.c) : !(m.lim && r.d.startsWith("अन्य आकस्मिक")));
+const fixedRate = (m, k, r) => !r.extra && !r.est && (k.startsWith("campa") ? /^PCCF \d/.test(r.c) : !(m.lim && r.d.startsWith("अन्य आकस्मिक")));
 
 function warnings(m, st) {
   const w = [];

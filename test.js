@@ -6,7 +6,7 @@ const N = require("./norms.js"), { estimate, limits, warnings, normFence, minFen
 //    (up to half a day's wage), and costs two Talika-8 rows at an old wage of 318 instead of 365.
 let rows = 0;
 for (const [k, m] of Object.entries(N)) {
-  if (["campa", "rdf", "rdbf", "anr", "pwc", "wsm", "smc", "nursery"].includes(k)) continue;
+  if (["campa", "campai", "rdf", "rdbf", "anr", "pwc", "wsm", "smc", "nursery"].includes(k)) continue;
   const e = estimate(N, { model: k, area: 1, density: m.plants, fence: m.fence, wage: 365, esc: 0, fy: 2026 });
   e.years.forEach((y, i) => {
     let old = 0;
@@ -34,7 +34,7 @@ assert.equal(e.years[19].fy, "2045-46");
 
 // 2b. Sanctioned first-year estimates of 01.10.2026, rebuilt by entering each site's own quantities and rates.
 const row = t => { const i = N.campa.years[0].findIndex(r => r.d?.includes(t)); assert(i > 0, t); return "0." + i; };
-const year1 = (area, fence, edits) => estimate(N, { model: "campa", area, density: 1000, fence, wage: 363, esc: 5, fy: 2026, ny: 1, ov: Object.fromEntries(Object.entries(edits).map(([t, v]) => [row(t), v])) }).years[0].total;
+const year1 = (area, fence, edits) => estimate(N, { model: "campai", area, density: 1000, fence, wage: 363, esc: 5, fy: 2026, ny: 1, ov: Object.fromEntries(Object.entries(edits).map(([t, v]) => [row(t), v])) }).years[0].total;
 const on = (q, r) => ({ off: false, ...(q && { q }), ...(r && { r }) });
 const five = year1(5, 1440, { "इनेमल": { q: 230.4 }, "ठूंठ ड्रेसिंग – 20": { q: 1.0985 }, "क्षेत्र की सफाई": { q: 2 }, "मिट्टी परीक्षण": { off: true }, "उपजाऊ मिट्टी": { q: 160, r: 325 },
   "Invasive": on(2), "झाड़ियों": on(1), "स्टैगर्ड": on(5, 2090.8), "रेसिस्टिविटी": on(), "बोरवेल": on(), "पंप स्थापना": on(1, 250000) });
@@ -47,7 +47,11 @@ assert(Math.abs(big - (11598117 + (836352 - 230400) + (40656 - 1271))) <= 3, "32
 assert.deepEqual(estimate(N, { ...st, area: 1.4, fence: 440, ov: {} }).years.slice(4, 9).map(y => y.total), [25219, 26270, 24591, 25537, 26482]);
 // Optional heads cost nothing and leave no heading behind until added.
 const plain = estimate(N, { ...st, area: 10, fence: 0, ov: {} }).years[0].rows;
-assert(plain.filter(r => r.opt && !r.hid).length === 8 && plain.filter(r => r.opt).every(r => r.off && r.amt === 0) && plain.filter(r => r.s).at(-1).off);
+assert(plain.filter(r => r.opt && !r.hid).length === 5 && plain.filter(r => r.opt).every(r => r.off && r.amt === 0) && plain.filter(r => r.s).at(-1).off);
+// Borewell, water test and pump make it an irrigated plantation: never in the unirrigated one, even if asked for, and there from the start in the other. Nothing else differs.
+const wet = ["रेसिस्टिविटी", "बोरवेल", "पंप स्थापना"].map(row), both = ["campa", "campai"].map(model => estimate(N, { ...st, model, area: 10, fence: 0, ov: model === "campa" ? Object.fromEntries(wet.map(id => [id, { off: false }])) : {} }));
+assert(both[0].years[0].rows.filter(r => wet.includes(r.id)).every(r => r.hid && r.off && !r.amt)); assert.deepEqual(both[1].years[0].rows.filter(r => wet.includes(r.id)).map(r => r.amt), [6000, 150000, 450000]);
+assert.equal(both[1].years[0].total - both[0].years[0].total, 606000); assert.deepEqual(both[0].years.slice(1).map(y => y.total), both[1].years.slice(1).map(y => y.total));
 
 // 2c. Choosing a specification gives the sanctioned or printed figure, and rows that depend on it follow.
 const pickRow = (t, label) => { const r = N.campa.years[0][+row(t).slice(2)], i = r.o.findIndex(x => x.t.startsWith(label)); assert(i > 0, label); return { [row(t)]: { o: i } }; };
@@ -170,7 +174,7 @@ assert.equal(estimate(N, { ...nur(50000, 365), from: 2, ny: 2 }).years[0].fy, "2
 
 // Soil-moisture work of RDF, RDBF, ANR and CAMPA can list structures as PWC does: same rows, rates and amounts, under the choice, and gone when it is undone.
 const pq = [200, 12, 30, 400], pwo = { [pw(1, "भू-जल संरक्षण कार्य (")]: { o: 1, q: pq[0] }, "1.2": { q: pq[1] }, "1.3": { q: pq[2] }, "1.4": { q: pq[3] }, "1.7": { off: false, q: 1 } }, asPwc = pwc(300, pwo).years[1].rows.slice(1, 9);
-for (const k of ["campa", "rdf", "anr", "rdbf"]) {
+for (const k of ["campa", "campai", "rdf", "anr", "rdbf"]) {
   const y = N[k].years.findIndex(rows => rows.some(r => r.when)), rows = N[k].years[y], list = rows.flatMap((r, i) => r.when ? [i] : []), [my, mi] = rows[list[0]].when.split("."), main = `${my}.${mi}`, is = rows[list[0]].is;
   assert.equal(+my, y); assert.deepEqual(list, [...Array(7)].map((_, i) => rows.length - 7 + i));
   const ov = { [main]: { o: is, q: pq[0], off: false } }; [1, 2, 3].forEach(i => ov[`${y}.${list[i - 1]}`] = { q: pq[i] }); ov[`${y}.${list[5]}`] = { off: false, q: 1 };
