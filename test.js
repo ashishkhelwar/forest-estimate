@@ -6,7 +6,7 @@ const N = require("./norms.js"), { estimate, warnings, normFence, minFence } = r
 //    (up to half a day's wage), and costs two Talika-8 rows at an old wage of 318 instead of 365.
 let rows = 0;
 for (const [k, m] of Object.entries(N)) {
-  if (["campa", "rdf", "rdbf"].includes(k)) continue;
+  if (["campa", "rdf", "rdbf", "anr"].includes(k)) continue;
   const e = estimate(N, { model: k, area: 1, density: m.plants, fence: m.fence, wage: 365, esc: 0, fy: 2026 });
   e.years.forEach((y, i) => {
     let old = 0;
@@ -88,6 +88,22 @@ assert.equal(sanc.years[1].rows.find(r => r.d?.startsWith("1.5 मी. से �
 for (const [i, t] of [[0, 45193], [1, 1322973], [3, 227556 + 22]]) assert(Math.abs(sanc.years[i].total - t) <= 5, `sanctioned RDBF year ${i + 1}: ${sanc.years[i].total} vs ${t}`);
 assert.deepEqual([40, 60, 120].map(density => warnings(N.rdbf, { model: "rdbf", area: 10, density }).map(w => w[0]).join()), ["stop", "", "note"]);
 
+// 2f. ANR: Talika 2B, 2C and 2A at 100 ha, then the division's own 2026-27 estimate for a 159.54 ha coupe with CPT/CPW.
+const an = (y, t) => { const i = N.anr.years[y].findIndex(r => r.d?.includes(t)); assert(i > 0, t); return `${y}.${i}`; };
+const anr = (area, fence, ov) => estimate(N, { model: "anr", area, density: 0, fence, wage: 365, esc: 0, fy: 2026, ov });
+const cpt = an(0, "साधारण मिट्टी में खुदाई");
+[[2244805.98, 259636.42], [2212628.47, 258027.55], [1427930.04, 218792.63]].forEach(([y1, y4], k) =>
+  anr(100, 0, { [cpt]: { o: k + 1 } }).years.forEach((y, i) => assert(Math.abs(y.total - [y1, 383250, 408800, y4, 208050, 366825][i]) <= 2, `ANR fence ${k + 1} year ${i + 1}: ${y.total}`)));
+const ls = amt => ({ r: amt / 365 / 159.54 });      // contingencies were entered there as lump sums
+const ours = anr(159.54, 10370, { [an(0, "ठूंठ ड्रेसिंग")]: { o: 1, q: 2991 }, [an(0, "41–50")]: { q: 1994 }, [an(0, "क्लीनिंग")]: { q: 16 }, [an(0, "अन्य आकस्मिक")]: ls(87444),
+  [an(1, "अन्य आकस्मिक")]: ls(52701), [an(2, "अन्य आकस्मिक")]: ls(43624), [an(5, "अन्य आकस्मिक")]: ls(43624), [an(3, "अन्य आकस्मिक")]: ls(96859), [an(4, "अन्य आकस्मिक")]: ls(14558) });
+// Year 1 includes its separate fencing sheet; stump rates there were rounded to the paisa (9.13 for 9.125).
+[1003630 + 2100703, 611438, 652200, 414223, 331922, 585233].forEach((t, i) => assert(Math.abs(ours.years[i].total - t) <= 20, `own ANR year ${i + 1}: ${ours.years[i].total} vs ${t}`));
+assert.deepEqual(ours.years.map(y => y.fy), ["2026-27", "2027-28", "2028-29", "2029-30", "2030-31", "2031-32"]);
+// Trenches instead of the lump sum: A-frame line appears, and the cost stays within the norm of 3 man-days/ha.
+const tr = anr(100, 0, { [an(0, "भू-जल संरक्षण कार्य (")]: { o: 1 } }).years[0], lump = anr(100, 0, {}).years[0];
+assert(tr.rows.find(r => r.d?.includes("ए-फ्रेम")).amt > 0 && tr.total <= lump.total && tr.total > lump.total * .99);
+
 // 3. Sample: 440 rm needs 161 poles; percentages apply to the fencing section only.
 const s = estimate(N, { ...st, area: 1.4, fence: 440, ov: {} }).years[0].rows;
 assert.equal(s.find(r => r.d?.includes("पोल क्रय")).qty, 161);
@@ -103,4 +119,4 @@ assert.equal(c.total - a.total, 100);
 assert.equal(normFence(N.t9, 10), 1150); assert.equal(normFence(N.t9, 20), 1700);
 for (let ha = .5; ha < 60; ha += .5) assert(normFence(N.t9, ha) >= minFence(ha), "norm fence too short at " + ha);
 assert.equal(warnings(N.t9, { ...base, area: 20, fence: 1300 })[0][0], "stop");
-console.log("ok:", rows, "norm rows, letter 3355, three sanctioned sites, sample poles, edits and guards");
+console.log("ok:", rows, "norm rows, letter 3355, three sanctioned sites, one ANR coupe, sample poles, edits and guards");
