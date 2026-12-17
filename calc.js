@@ -33,10 +33,11 @@ function estimate(norms, st) {
     let section = 0, head, no = 0, days = 0, sum = 0; const qty = {};
     const out = rows.map((r0, i) => {
       if (r0.s !== undefined) { section = 0; head = `${yi}.${i}`; return r0; }
-      const id = `${yi}.${r0.extra ? "x" + r0.id : i}`, o = st.ov?.[id] || {};
+      const id = `${yi}.${r0.extra ? "x" + r0.id : i}`, o = { ...st.ov?.[id] };
       const sel = r0.o ? (r0.f === undefined ? o : st.ov?.[r0.f])?.o || 0 : 0;      // chosen specification
       const r = { ...r0, ...r0.o?.[sel] }, off0 = !!(r.off || r.opt || (r.by === "ha" && !st.area));
-      const x = { ...r, id, sel, d: o.d ?? r.d, off: o.off ?? off0, off0, changed: {} };
+      const x = { ...r, id, sel, lock: fixedRate(m, st.model, r), d: o.d ?? r.d, off: o.off ?? off0, off0, changed: {} };
+      if (x.lock) o.r = undefined;
       if (r.pct) {
         x.rate = o.r ?? r.pct; x.base = r.of ? secs[r.of] || 0 : section; x.amt = rnd(x.base * x.rate / 100);
       } else {
@@ -63,24 +64,34 @@ function estimate(norms, st) {
       const n = out.findIndex((x, j) => j > i && x.s !== undefined), under = out.slice(i + 1, n < 0 ? undefined : n);
       if (under.length && under.every(x => x.off)) out[i] = { ...r, off: true };
     });
-    const fyi = shift(yi) - shift(from), pct = fyi * st.esc, escAmt = rnd(sum * pct / 100), total = sum + escAmt;
+    const fyi = shift(yi) - shift(from), pct = m.lim ? 0 : fyi * st.esc, escAmt = rnd(sum * pct / 100), total = sum + escAmt;
     const work = out.some(r => r.by === "tot") ? tot : st.area || tot, f0 = m.fsec?.startsWith(yi + ".") ? secs[m.fsec] || 0 : 0, fen = f0 + rnd(f0 * pct / 100);
     // Lines of the yearly abstract: fencing apart from forestry, each per hectare of its own area.
     const lines = fen ? [{ t: "वानिकी कार्य", amt: total - fen, ha: work }, { t: "फेंसिंग कार्य", amt: fen, f0, ha: tot }].filter(l => l.amt) : [{ t: "", amt: total, ha: work }];
-    return { i: yi, lines, main: total - fen, name: `${YEAR_NAMES[yi]} वर्ष`, fy: `${st.fy + fyi}-${String((st.fy + fyi + 1) % 100).padStart(2, "0")}`, rows: out, days: rnd(days, 2), sum, pct, escAmt, total };
+    return { i: yi, lines, main: total - fen, fen, name: `${YEAR_NAMES[yi]} वर्ष`, fy: `${st.fy + fyi}-${String((st.fy + fyi + 1) % 100).padStart(2, "0")}`, rows: out, days: rnd(days, 2), sum, pct, escAmt, total };
   });
   const years = all.slice(from), total = years.reduce((a, y) => a + y.total, 0);
   const perHa = tot === st.area ? total / st.area : years.flatMap(y => y.lines).reduce((a, l) => a + rnd(l.amt / l.ha), 0);
   return { m, plants, fence, tot, years, secs, total, perHa, fenced: years.some(y => y.rows.some(r => r.by === "fence" && !r.off)) };
 }
 
-// Norm ceiling of each year shown, without the fencing itself: the norm rows untouched, for the fence type chosen and the norm fence length.
+// Regular-head works have a fixed yearly budget: the printed norm per hectare at the wage in force. Forestry and fencing are separate limits.
+// The dearest fence table sets both, as in the sanctioned estimates. RDBF goes by the clumps counted, and never above 100 clumps/ha.
 function limits(norms, st) {
-  const m = norms[st.model], ov = {};
+  const m = norms[st.model], flat = m.years.flatMap((rows, y) => rows.map((r, i) => [`${y}.${i}`, r])), tot = totalArea(m, st);
   if (!m.lim) return [];
-  m.years.forEach((rows, y) => rows.forEach((r, i) => { const o = st.ov?.[`${y}.${i}`]?.o; if (r.by === "fence" && o) ov[`${y}.${i}`] = { o }; }));
-  return estimate(norms, { ...st, ov, extra: {}, density: Math.min(st.density || 0, 100), fence: m.fence * st.area || 1e-9 }).years.map(y => y.main);
+  const spec = flat.find(([, r]) => r.by === "fence" && r.o && r.f === undefined), counts = {};
+  for (const [id, r] of flat) if (r.by === "plant" && st.ov?.[id]?.q !== undefined) counts[id] = { q: st.ov[id].q };
+  const at = (ov, density, len) => estimate(norms, { ...st, extra: {}, density, fence: len || 1e-9, ov }).years;
+  const top = (len, key) => (spec ? spec[1].o : [0]).map((_, o) => at(spec ? { [spec[0]]: { o } } : {}, 100, len).map(y => y[key])).reduce((a, b) => a.map((v, i) => Math.max(v, b[i])));
+  const len = ha => Math.max(m.fence * ha || 0, normFence(m, ha) || 0), main = top(len(st.area), "main"), fen = top(len(tot), "fen"), own = m.clump ? at(counts, st.density).map(y => y.main) : main;
+  return main.map((v, i) => ({ main: Math.min(v, own[i]), fen: fen[i] }));
 }
+const SLACK = 5;      // rupees, for rounding of man-days
+
+// Rates printed in the norms cannot be changed. Still open: rows priced from a site design, contingencies of works with a fixed budget
+// (they take up what is left), added rows, and market rates of the CAMPA format, which is not a norm table.
+const fixedRate = (m, k, r) => !r.extra && !r.est && (k === "campa" ? /^PCCF \d/.test(r.c) : !(m.lim && r.d.startsWith("अन्य आकस्मिक")));
 
 function warnings(m, st) {
   const w = [];
@@ -93,6 +104,12 @@ function warnings(m, st) {
     if (m.plants && st.fence > 0 && st.fence < min) w.push(["stop", `${st.area} हे. को घेरने के लिए कम से कम ${min.toLocaleString("en-IN")} र.मी. फेंसिंग चाहिए। भरी गई लंबाई ${st.fence.toLocaleString("en-IN")} र.मी. जाँचें।`]);
     if (!(st.fence > 0)) w.push(["note", st.area < 5 && m.perim ? "फेंसिंग लंबाई वर्गाकार क्षेत्र मानकर ली गई है। GPS परिधि भरें।" : "फेंसिंग लंबाई नार्म्स के औसत से ली गई है। GPS परिधि भरें।"]);
   }
+  if (m.lim && st.wage > 0) {
+    const norms = { [st.model]: m }, lim = limits(norms, st), n = x => "₹" + rnd(x).toLocaleString("en-IN");
+    estimate(norms, st).years.forEach((y, k) => [["main", m.fsec?.startsWith(y.i + ".") ? "वानिकी कार्य" : "व्यय"], ["fen", "फेंसिंग"]].forEach(([key, t]) => {
+      if (y[key] > lim[k][key] + SLACK) w.push(["stop", `${y.name}: ${t} नार्म्स की निर्धारित सीमा ${n(lim[k][key])} से ${n(y[key] - lim[k][key])} अधिक है। मात्रा कम करें; प्रिंट एवं Excel तब तक बंद हैं।`, true]);
+    }));
+  }
   if (m.cap && st.wage > 0 && from <= 2 && to >= 2) {
     const lim = rnd(st.area * m.cap[1] * st.wage), got = estimate({ [st.model]: m }, st).secs[m.cap[0]] || 0, n = x => "₹" + Math.abs(rnd(x)).toLocaleString("en-IN");
     if (Math.abs(got - lim) > 5) w.push(["note", `भू-जल संरक्षण कार्य ${n(got)}; नार्म्स से ${n(lim)}। ` + (got > lim ? `${n(got - lim)} अधिक है: दूसरे कार्य की बचत एवं तकनीकी स्वीकृति आवश्यक (${m.sub}, टीप 5)।` : `${n(lim - got)} शेष।`)]);
@@ -102,4 +119,4 @@ function warnings(m, st) {
   if (st.model === "t8" && st.area > 10) w.push(["stop", "10 हे. से बड़े सिंचित रोपण के लिए पहले PCCF का अनुमोदन आवश्यक है (तालिका-8, टीप 4)।"]);
   return w;
 }
-if (typeof module !== "undefined") module.exports = { estimate, limits, warnings, normFence, minFence, rnd };
+if (typeof module !== "undefined") module.exports = { estimate, limits, SLACK, warnings, normFence, minFence, rnd };

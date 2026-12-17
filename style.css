@@ -64,6 +64,7 @@ td input:hover { border-color: #b9c3cf; }
 .act button:hover { color: var(--red); }
 .off td:not(.act) { text-decoration: line-through; color: #8a93a3; }
 .off.sec td, .off.opt td { text-decoration: none !important; color: #5c6675 !important; }
+.lock { color: var(--soft); padding-right: 4px; }
 .limit { margin: 6px 0 0; font-size: 15px; color: var(--soft); }
 .limit.over { color: var(--red); }
 .limit button { min-height: 32px; padding: 0 10px; border: 1px solid #8a9a83; border-radius: 3px; background: #fff; cursor: pointer; font-size: 15px; }
@@ -89,6 +90,8 @@ td input:hover { border-color: #b9c3cf; }
 @media print {
   @page { size: A4; margin: 11mm 10mm 13mm; @bottom-center { content: "पृष्ठ " counter(page) " / " counter(pages); font-size: 9pt; } }
   body { background: #fff; color: #000; }
+  .lock { color: inherit; padding: 0; }
+  body.over #sheet::before { content: "मान्य नहीं: निर्धारित सीमा से अधिक"; display: block; text-align: center; font-weight: 700; }
   .bar, form, #summary, .act, .add, .limit, .note, .spec, .off { display: none !important; }
   .desk { display: block; padding: 0; max-width: none; }
   #sheet { padding: 0; box-shadow: none; overflow: visible; }

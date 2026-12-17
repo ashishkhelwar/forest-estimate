@@ -46,7 +46,7 @@ function fillForm() {
   $("#areaLabel").textContent = areaName(m) + (km ? " (कि.मी.)" : " (हे.)");
   $("#siteLabel").textContent = siteName(m); $("#densWrap").hidden = !m.plants;
   $("#densLabel").textContent = `${m.clump ? "भिर्रे" : "पौधे"} प्रति ${m.base}`;
-  $("#fenceWrap").hidden = !m.fence;
+  $("#fenceWrap").hidden = !m.fence; $("#escWrap").hidden = !!m.lim;
 }
 
 function rowHTML(r) {
@@ -57,7 +57,7 @@ function rowHTML(r) {
   const off = `<button type="button" data-off="${r.id}" title="${act}" aria-label="${act}: ${esc(r.d.slice(0, 40))}">${r.off ? (r.opt ? "+" : "↺") : "✕"}</button>`;
   return `<tr class="${r.off ? "off" : ""}${r.opt ? " opt" : ""}"><td class="n">${r.no ?? ""}</td><td class="code">${esc(r.c)}</td>
     <td>${pick}<span contenteditable="plaintext-only" role="textbox" aria-label="कार्य विवरण" data-d="${r.id}" class="${r.changed.d && !r.extra ? "chg" : ""}">${esc(r.d)}</span>${r.n ? `<span class="note">${esc(r.n)}</span>` : ""}</td>
-    <td class="n">${r.pct ? "" : inp("q", r.qty)}</td><td>${r.pct ? "" : esc(r.u)}</td><td class="n">${inp("r", r.rate)}</td>
+    <td class="n">${r.pct ? "" : inp("q", r.qty)}</td><td>${r.pct ? "" : esc(r.u)}</td><td class="n">${r.lock ? `<span class="lock" title="नार्म्स की दर बदली नहीं जा सकती">${num(r.rate, 4)}</span>` : inp("r", r.rate)}</td>
     <td>${esc(r.rl || "% (फेंसिंग)")}</td><td class="n">${r.days ? num(r.days, 2) : ""}</td><td class="n">${r.off ? "" : inr(r.amt)}</td><td class="act">${off}</td></tr>`;
 }
 
@@ -76,8 +76,10 @@ const rangeNames = () => [...new Set([est.years[0].i, est.years.at(-1).i])].map(
 
 function render() {
   const m = NORMS[st.model], ready = (st.area > 0 || (m.tot && st.total > 0)) && (st.density > 0 || !m.plants) && st.wage > 0;
-  $("#warn").innerHTML = warnings(m, st).map(([k, t]) => `<p class="${k}">${esc(t)}</p>`).join("");
-  $("#xlsx").disabled = $("#print").disabled = !ready;
+  const warn = warnings(m, st), over = warn.some(w => w[2]);
+  document.body.classList.toggle("over", over);
+  $("#warn").innerHTML = warn.map(([k, t]) => `<p class="${k}">${esc(t)}</p>`).join("");
+  $("#xlsx").disabled = $("#print").disabled = !ready || over;
   try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* private window: the file button still works */ }
   if (!ready) {
     $("#summary").innerHTML = "";
@@ -108,13 +110,16 @@ function render() {
 }
 const abstract = () => est.years.flatMap(y => y.lines.map(l => ({ ...l, y, name: `${y.name} (${y.fy})${l.t ? " – " + l.t : ""}` })));
 
-// Room left under the norm ceiling, with a button that puts it into (or takes it out of) that year's contingencies. Screen only.
+// The fixed budget of a year and what is left of it, with a button that moves the difference into or out of contingencies. Screen only.
 const contingency = y => y.rows.findLast(r => r.d?.startsWith("अन्य आकस्मिक") && !r.off && !r.extra);
 function limitHTML(y, lim) {
-  if (!(lim > 0)) return "";
-  const left = lim - y.main, c = contingency(y), btn = Math.abs(left) > 5 && c && c.amt + left >= 0;
-  return `<p class="limit${left < -5 ? " over" : ""}">नार्म्स सीमा${y.lines[1] || est.m.fsec?.startsWith(y.i + ".") ? " (फेंसिंग छोड़कर)" : ""} ₹${inr(lim)}; ${Math.abs(left) <= 5 ? "प्राक्कलन सीमा के बराबर है।" : `₹${inr(Math.abs(left))} ${left > 0 ? "शेष" : "अधिक"}।`}
-    ${btn ? `<button type="button" data-fill="${y.i}" data-left="${left}">${left > 0 ? "शेष राशि आकस्मिक व्यय में जोड़ें" : "आकस्मिक व्यय से घटाएँ"}</button>` : ""}</p>`;
+  if (!lim) return "";
+  const c = contingency(y), part = (t, cap, got, btn) => {
+    const left = cap - got, same = Math.abs(left) <= SLACK;
+    return `<p class="limit${left < -SLACK ? " over" : ""}">${t} ₹${inr(cap)}; ${same ? "पूरी राशि ली गई है।" : `₹${inr(Math.abs(left))} ${left > 0 ? "शेष।" : "अधिक।"}`}
+      ${btn && !same && c && c.amt + left >= 0 ? `<button type="button" data-fill="${y.i}" data-left="${left}">${left > 0 ? "शेष राशि आकस्मिक व्यय में जोड़ें" : "आकस्मिक व्यय से घटाएँ"}</button>` : ""}</p>`;
+  };
+  return part(lim.fen ? "वानिकी कार्य की निर्धारित सीमा" : "वर्ष की निर्धारित सीमा", lim.main, y.main, true) + (lim.fen ? part("फेंसिंग की निर्धारित सीमा", lim.fen, y.fen) : "");
 }
 const signs = () => [["वन परिक्षेत्र अधिकारी", st.range || ""], ["उपवनमण्डलाधिकारी", st.subdiv || ""], ["वनमण्डलाधिकारी", st.division ? `${st.division} वनमण्डल` : ""]];
 
