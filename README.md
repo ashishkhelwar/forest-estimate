@@ -3,6 +3,8 @@
 A website that prepares plantation, RDF, RDBF, ANR, PWC and watershed estimates (प्राक्कलन) from the 2026-27 norms.
 Enter area, fencing length and wage rate; edit any quantity or rate; then print, save as PDF, or download Excel with live formulas.
 
+It also covers how ranges prepare running works: one later year alone, survey and work in the same or different years, a total area larger than the area treated (or fencing only), and a line under each year showing what is left under the norm ceiling.
+
 Open `index.html` in a browser. There is nothing to install and no server. Entries stay in your own browser; use **फ़ाइल सहेजें** to keep or share an estimate as a file.
 
 ## Estimates available

@@ -1,6 +1,6 @@
 // node test.js : checks the arithmetic against the printed norms and an HQ-approved estimate.
 const assert = require("assert");
-const N = require("./norms.js"), { estimate, warnings, normFence, minFence } = require("./calc.js");
+const N = require("./norms.js"), { estimate, limits, warnings, normFence, minFence } = require("./calc.js");
 
 // 1. Every Talika row at 1 ha (1 km) must give the printed amount. The book rounds some man-days to whole days
 //    (up to half a day's wage), and costs two Talika-8 rows at an old wage of 318 instead of 365.
@@ -117,6 +117,23 @@ pwc(175.59, pov).years.forEach((y, i) => assert(Math.abs(y.total - [94218, 75626
 assert.equal(warnings(N.pwc, pst(175.59, {})).length, 0); assert(warnings(N.pwc, pst(175.59, pov))[0][1].includes("अधिक"));
 assert(warnings(N.pwc, pst(175.59, { [pw(1, "भू-जल संरक्षण कार्य (")]: { o: 1, q: 1 } }))[0][1].includes("शेष"));
 
+// 2h. How the ranges actually prepare them. Fencing-only RDF: 7.15 ha, nothing to treat, 1,028.6 m all in soft soil.
+const R0 = { model: "rdf", area: 0, total: 7.15, density: 0, fence: 1028.6, wage: 365, esc: 0, fy: 2026, from: 1, ny: 2 };
+const only = estimate(N, { ...R0, ov: { [wall]: { q: 0 }, [rr(1, "नरम मिट्टी में खुदाई")]: { q: 1028.6 }, [rr(1, "पत्थर दीवार (")]: { q: 0 }, [rr(0, "मानचित्र")]: { r: 340 / 365 / 7.15 } } });
+assert.deepEqual(only.years.map(y => Math.round(y.total / 10)), [365, 18772]); assert.equal(only.perHa, 511 + 26255);
+assert(only.years[1].rows.filter(r => r.by === "ha").every(r => r.off)); assert.equal(only.years[1].lines.length, 1);
+// 105.33 ha enclosed, 30.31 ha treated, survey and work in different years: norm ceiling of each year as in the sanctioned sheet.
+const R1 = { ...R0, area: 30.31, total: 105.33, fence: 8302, ny: 6, same: false, ov: {} }, g1 = estimate(N, R1), l1 = limits(N, R1);
+assert.deepEqual(g1.years.map(y => y.fy), ["2026-27", "2027-28", "2028-29", "2029-30", "2030-31", "2031-32"]);
+assert.equal(g1.years[0].rows[1].qty, 105.33); assert(Math.abs(l1[1] - 184755) <= 3 && Math.abs(l1[2] - 102611) <= 3, "ceilings: " + l1);
+assert.deepEqual(g1.years[1].lines.map(l => l.ha), [30.31, 105.33]);
+// One later year alone: year 5 of a running coupe (8.71 ha) in 2026-27, at that year's wage without escalation.
+const R5 = { ...R0, area: 8.71, total: 0, fence: 0, from: 5, ny: 5, esc: 5, ov: {} }, y5 = estimate(N, R5);
+assert.deepEqual(y5.years.map(y => [y.i, y.fy, y.pct]), [[4, "2026-27", 0]]); assert(Math.abs(limits(N, R5)[0] - 21461) <= 3);
+assert.equal(warnings(N.rdf, R5).length, 0); assert.equal(estimate(N, { ...pst(52.74, {}), from: 3, ny: 3 }).years[0].rows.find(r => r.pct).amt, 8759);
+// With nothing edited and the norm fence length, every year sits on its ceiling.
+for (const k of ["rdf", "anr", "rdbf", "pwc", "wsm"]) { const q = { model: k, area: 100, density: N[k].plants, fence: 0, wage: 365, esc: 0, fy: 2026 }; limits(N, q).forEach((l, i) => assert(Math.abs(l - estimate(N, q).years[i].main) < 1, k + i)); }
+
 // 3. Sample: 440 rm needs 161 poles; percentages apply to the fencing section only.
 const s = estimate(N, { ...st, area: 1.4, fence: 440, ov: {} }).years[0].rows;
 assert.equal(s.find(r => r.d?.includes("पोल क्रय")).qty, 161);
@@ -132,4 +149,4 @@ assert.equal(c.total - a.total, 100);
 assert.equal(normFence(N.t9, 10), 1150); assert.equal(normFence(N.t9, 20), 1700);
 for (let ha = .5; ha < 60; ha += .5) assert(normFence(N.t9, ha) >= minFence(ha), "norm fence too short at " + ha);
 assert.equal(warnings(N.t9, { ...base, area: 20, fence: 1300 })[0][0], "stop");
-console.log("ok:", rows, "norm rows, letter 3355, three sanctioned sites, one ANR and one PWC coupe, sample poles, edits and guards");
+console.log("ok:", rows, "norm rows, letter 3355, three sanctioned sites, RDF, ANR and PWC coupes, sample poles, edits and guards");

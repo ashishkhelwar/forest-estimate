@@ -2,10 +2,10 @@ const $ = s => document.querySelector(s), form = $("#form"), F = form.elements;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const inr = n => Math.round(n).toLocaleString("en-IN"), num = (n, d = 3) => n.toLocaleString("en-IN", { maximumFractionDigits: d });
 const KEY = "forest-estimate", SUBDIV = { "रायगढ़": "रायगढ़", "खरसिया": "रायगढ़", "घरघोड़ा": "घरघोड़ा", "तमनार": "घरघोड़ा" };
-const TEXT = ["title", "agency", "site", "comp", "comparea", "range", "subdiv", "division"], NUMS = ["area", "density", "fence", "wage", "esc", "fy", "ny"];
+const TEXT = ["title", "agency", "site", "comp", "comparea", "range", "subdiv", "division"], NUMS = ["area", "total", "density", "fence", "wage", "esc", "fy", "from", "ny"];
 const thisFY = () => { const d = new Date(); return d.getFullYear() - (d.getMonth() < 3); };
-const defaults = model => { const m = NORMS[model]; return { density: m.plants, wage: m.wage, esc: m.esc, ny: m.years.length, ov: {}, extra: {} }; };
-const blank = () => ({ model: "campa", area: 0, fence: 0, fy: thisFY(), division: "रायगढ़", ...defaults("campa") });
+const defaults = model => { const m = NORMS[model]; return { density: m.plants, wage: m.wage, esc: m.esc, from: 1, ny: m.years.length, same: m.same, ov: {}, extra: {} }; };
+const blank = () => ({ model: "campa", area: 0, total: 0, fence: 0, fy: thisFY(), division: "रायगढ़", ...defaults("campa") });
 
 let st = blank(), est;
 
@@ -15,7 +15,7 @@ function accept(o) {
   const s = { ...blank(), model: o.model, ...defaults(o.model) };
   for (const k of NUMS) if (Number.isFinite(o[k]) && o[k] >= 0) s[k] = o[k];
   for (const k of TEXT) if (typeof o[k] === "string") s[k] = o[k];
-  s.ny = Math.min(Math.max(1, Math.trunc(s.ny)), NORMS[o.model].years.length); s.fy = Math.trunc(s.fy);
+  s.ny = Math.min(Math.max(1, Math.trunc(s.ny)), NORMS[o.model].years.length); s.from = Math.min(Math.max(1, Math.trunc(s.from)), s.ny); if (typeof o.same === "boolean" && s.same !== undefined) s.same = o.same; s.fy = Math.trunc(s.fy);
   for (const [id, v] of Object.entries(o.ov || {})) {
     if (!/^\d+\.x?\d+$/.test(id) || !v) continue;
     const w = {};
@@ -35,16 +35,18 @@ const newRow = (id, labour) => ({ id, c: "", d: "कार्य का वि�
 const planted = m => m.plants && !m.clump;          // RDF plants nothing, RDBF counts existing bamboo clumps
 const areaName = m => m.base !== "हे." ? "सड़क की लंबाई" : planted(m) ? "रोपण रकबा" : "कार्य योग्य रकबा", siteName = m => planted(m) ? "रोपण स्थल" : "कूप / परिसर";
 // Last column of the summary: cost per plant, or man-days per hectare where nothing is planted (as in Talika 3).
-const unitName = m => planted(m) ? "प्रति पौधा (₹)" : `मा.दि. प्रति ${m.base}`, unitCost = v => planted(est.m) ? v / est.plants : v / st.area / st.wage;
+const unitName = m => planted(m) ? "प्रति पौधा (₹)" : `मा.दि. प्रति ${m.base}`, unitCost = (v, perHa) => planted(est.m) ? v / est.plants : perHa / st.wage;
 
 function fillForm() {
   const m = NORMS[st.model], km = m.base !== "हे.";
-  for (const k of [...TEXT, "model", "density", "wage", "esc", "fy", "ny"]) F[k].value = st[k] ?? "";
-  F.area.value = st.area || ""; F.fence.value = st.fence || "";
+  F.from.innerHTML = F.ny.innerHTML = m.years.map((_, i) => `<option value="${i + 1}">${YEAR_NAMES[i]}</option>`).join("");
+  for (const k of [...TEXT, "model", "density", "wage", "esc", "fy", "from", "ny"]) F[k].value = st[k] ?? "";
+  F.area.value = st.area || ""; F.fence.value = st.fence || ""; F.total.value = st.total || ""; F.same.checked = !!st.same;
+  $("#totalWrap").hidden = !m.tot; $("#sameWrap").hidden = m.same === undefined;
   $("#areaLabel").textContent = areaName(m) + (km ? " (कि.मी.)" : " (हे.)");
   $("#siteLabel").textContent = siteName(m); $("#densWrap").hidden = !m.plants;
   $("#densLabel").textContent = `${m.clump ? "भिर्रे" : "पौधे"} प्रति ${m.base}`;
-  $("#fenceWrap").hidden = !m.fence; $("#nyWrap").hidden = m.years.length < 20;
+  $("#fenceWrap").hidden = !m.fence;
 }
 
 function rowHTML(r) {
@@ -61,19 +63,19 @@ function rowHTML(r) {
 
 function infoPairs() {
   const { m, plants, fence } = est;
-  const comparea = ["कक्ष का रकबा", st.comparea && `${st.comparea} हे.`], basis = ["नार्म्स आधार", `${m.sub}, वर्ष 2026-27`];
+  const comparea = est.tot !== st.area ? ["कुल रकबा", `${num(est.tot)} हे.`] : ["कक्ष का रकबा", st.comparea && `${st.comparea} हे.`], basis = ["नार्म्स आधार", `${m.sub}, वर्ष 2026-27`];
   const wage = ["मजदूरी दर", `₹${num(st.wage, 2)} प्रति दिवस`], fencing = ["फेंसिंग लंबाई", `${inr(fence)} र.मी.${st.fence > 0 ? " (GPS परिधि)" : " (अनुमानित)"}`];
-  if (!planted(m)) return [[areaName(m), `${num(st.area)} ${m.base}`], comparea, [siteName(m), st.site], wage, ["कक्ष क्रमांक", st.comp], ["परिक्षेत्र", st.range], m.clump ? ["कुल भिर्रे", `${inr(plants)} (${num(st.density)} प्रति ${m.base})`] : m.fence ? fencing : basis, ...(m.clump || m.fence ? [basis] : [["", ""]])];
+  if (!planted(m)) return [[areaName(m), `${num(st.area)} ${m.base}`], comparea, [siteName(m), st.site], wage, ["कक्ष क्रमांक", st.comp], ["परिक्षेत्र", st.range], m.clump ? ["कुल भिर्रे", `${inr(plants)} (${num(st.density)} प्रति ${m.base})`] : est.fenced ? fencing : basis, ...(m.clump || est.fenced ? [basis] : [["", ""]])];
   return [[areaName(m), `${num(st.area)} ${m.base}`], ["कुल पौधे", `${inr(plants)} (${inr(st.density)} प्रति ${m.base})`],
     ["रोपण अंतराल", m.spacing], wage,
     ["रोपण स्थल", st.site], ["परिक्षेत्र", st.range], ["कक्ष क्रमांक", st.comp], comparea,
-    ...(m.fence ? [fencing, basis] : [basis, ["", ""]])];
+    ...(est.fenced ? [fencing, basis] : [basis, ["", ""]])];
 }
 const heads = ["क्र.", "कार्य दर क्र.", "कार्य विवरण", "मात्रा", "इकाई", "दर", "दर इकाई", "कुल मा.दि.", "राशि (₹)"];
-const rangeNames = () => `${YEAR_NAMES[0]} से ${YEAR_NAMES[est.years.length - 1]} वर्ष`;
+const rangeNames = () => [...new Set([est.years[0].i, est.years.at(-1).i])].map(i => YEAR_NAMES[i]).join(" से ") + " वर्ष";
 
 function render() {
-  const m = NORMS[st.model], ready = st.area > 0 && (st.density > 0 || !m.plants) && st.wage > 0;
+  const m = NORMS[st.model], ready = (st.area > 0 || (m.tot && st.total > 0)) && (st.density > 0 || !m.plants) && st.wage > 0;
   $("#warn").innerHTML = warnings(m, st).map(([k, t]) => `<p class="${k}">${esc(t)}</p>`).join("");
   $("#xlsx").disabled = $("#print").disabled = !ready;
   try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* private window: the file button still works */ }
@@ -83,25 +85,36 @@ function render() {
     return;
   }
   est = estimate(NORMS, st);
-  const { plants, years, total } = est, max = Math.max(...years.map(y => y.total), 1);
-  $("#summary").innerHTML = `<div class="big"><strong>₹${inr(total)}</strong><span>प्रति ${m.base} ₹${inr(total / st.area)}</span>${planted(m) ? `<span>प्रति पौधा ₹${num(total / plants, 2)}</span>` : ""}</div>
-    <nav class="years" aria-label="वर्षवार व्यय">${years.map((y, i) => `<a href="#y${i}" title="${y.name} (${y.fy}): ₹${inr(y.total)}"><i style="height:${y.total / max * 66}px"></i>${i + 1}</a>`).join("")}</nav>`;
+  const { plants, years, total } = est, max = Math.max(...years.map(y => y.total), 1), lim = limits(NORMS, st);
+  $("#summary").innerHTML = `<div class="big"><strong>₹${inr(total)}</strong><span>प्रति ${m.base} ₹${inr(est.perHa)}</span>${planted(m) ? `<span>प्रति पौधा ₹${num(total / plants, 2)}</span>` : ""}</div>
+    <nav class="years"${years.length < 2 ? " hidden" : ""} aria-label="वर्षवार व्यय">${years.map(y => `<a href="#y${y.i}" title="${y.name} (${y.fy}): ₹${inr(y.total)}"><i style="height:${y.total / max * 66}px"></i>${y.i + 1}</a>`).join("")}</nav>`;
   const info = infoPairs();
   let h = `<h2>परियोजना प्राक्कलन</h2>${st.agency ? `<p class="agency">${esc(st.agency)}</p>` : ""}${st.title ? `<h3>${esc(st.title)}</h3>` : ""}<h3>${esc(m.name)}</h3><table class="info"><tbody>`;
   for (let i = 0; i < info.length; i += 2) h += `<tr>${[info[i], info[i + 1]].map(([a, b]) => `<th scope="row">${a}</th><td>${esc(b)}</td>`).join("")}</tr>`;
   h += "</tbody></table>";
-  years.forEach((y, i) => {
+  years.forEach((y, k) => {
+    const i = y.i;
     h += `<table class="yr" id="y${i}"><caption>${y.name} (${y.fy})</caption><thead><tr>${heads.map(t => `<th scope="col">${t}</th>`).join("")}<th class="act"></th></tr></thead><tbody>${y.rows.map(rowHTML).join("")}
       <tr class="sum"><td colspan="7">कार्य योग</td><td class="n">${num(y.days, 2)}</td><td class="n">${inr(y.sum)}</td><td class="act"></td></tr>
       ${y.pct ? `<tr class="esc"><td colspan="7">सामग्री/मजदूरी दरों में आकस्मिक वृद्धि ${num(y.pct)}%</td><td></td><td class="n">${inr(y.escAmt)}</td><td class="act"></td></tr>` : ""}
-      <tr class="sum tot"><td colspan="7">${y.name} का कुल व्यय</td><td></td><td class="n">${inr(y.total)}</td><td class="act"></td></tr></tbody></table>
+      <tr class="sum tot"><td colspan="7">${y.name} का कुल व्यय</td><td></td><td class="n">${inr(y.total)}</td><td class="act"></td></tr></tbody></table>${limitHTML(y, lim[k])}
       <div class="add"><button type="button" data-add="${i}" data-md="0">सामग्री की पंक्ति जोड़ें</button><button type="button" data-add="${i}" data-md="1">मजदूरी की पंक्ति जोड़ें</button></div>`;
   });
   h += `<table class="yr gosh"><caption>वर्षवार व्यय का गोशवारा</caption><thead><tr><th>क्र.</th><th>वर्ष</th><th>राशि (₹)</th><th>प्रति ${m.base} (₹)</th><th>${unitName(m)}</th></tr></thead><tbody>
-    ${years.map((y, i) => `<tr><td class="n">${i + 1}</td><td>${y.name} (${y.fy})</td><td class="n">${inr(y.total)}</td><td class="n">${inr(y.total / st.area)}</td><td class="n">${num(unitCost(y.total), 2)}</td></tr>`).join("")}
-    <tr class="sum tot"><td colspan="2">महायोग (${rangeNames()})</td><td class="n">${inr(total)}</td><td class="n">${inr(total / st.area)}</td><td class="n">${num(unitCost(total), 2)}</td></tr></tbody></table>
+    ${abstract().map((l, i) => `<tr><td class="n">${i + 1}</td><td>${l.name}</td><td class="n">${inr(l.amt)}</td><td class="n">${inr(l.amt / l.ha)}</td><td class="n">${num(unitCost(l.amt, l.amt / l.ha), 2)}</td></tr>`).join("")}
+    <tr class="sum tot"><td colspan="2">महायोग (${rangeNames()})</td><td class="n">${inr(total)}</td><td class="n">${inr(est.perHa)}</td><td class="n">${num(unitCost(total, est.perHa), 2)}</td></tr></tbody></table>
     <div class="sign">${signs().map(([a, b]) => `<div>${a}<span>${esc(b)}</span></div>`).join("")}</div>`;
   $("#sheet").innerHTML = h;
+}
+const abstract = () => est.years.flatMap(y => y.lines.map(l => ({ ...l, y, name: `${y.name} (${y.fy})${l.t ? " – " + l.t : ""}` })));
+
+// Room left under the norm ceiling, with a button that puts it into (or takes it out of) that year's contingencies. Screen only.
+const contingency = y => y.rows.findLast(r => r.d?.startsWith("अन्य आकस्मिक") && !r.off && !r.extra);
+function limitHTML(y, lim) {
+  if (!(lim > 0)) return "";
+  const left = lim - y.main, c = contingency(y), btn = Math.abs(left) > 5 && c && c.amt + left >= 0;
+  return `<p class="limit${left < -5 ? " over" : ""}">नार्म्स सीमा${y.lines[1] || est.m.fsec?.startsWith(y.i + ".") ? " (फेंसिंग छोड़कर)" : ""} ₹${inr(lim)}; ${Math.abs(left) <= 5 ? "प्राक्कलन सीमा के बराबर है।" : `₹${inr(Math.abs(left))} ${left > 0 ? "शेष" : "अधिक"}।`}
+    ${btn ? `<button type="button" data-fill="${y.i}" data-left="${left}">${left > 0 ? "शेष राशि आकस्मिक व्यय में जोड़ें" : "आकस्मिक व्यय से घटाएँ"}</button>` : ""}</p>`;
 }
 const signs = () => [["वन परिक्षेत्र अधिकारी", st.range || ""], ["उपवनमण्डलाधिकारी", st.subdiv || ""], ["वनमण्डलाधिकारी", st.division ? `${st.division} वनमण्डल` : ""]];
 
@@ -120,8 +133,12 @@ form.addEventListener("input", e => {
     const edited = Object.keys(st.ov).length || Object.values(st.extra).some(x => x.length);
     if (edited && !confirm("कार्य का प्रकार बदलने पर पंक्तियों में किए गए बदलाव हट जाएँगे। आगे बढ़ें?")) { e.target.value = st.model; return; }
     const sameUnit = NORMS[v].base === NORMS[st.model].base;      // hectares do not carry over to a road length
-    st = { ...st, model: v, ...defaults(v), ...(sameUnit ? {} : { area: 0, fence: 0 }) }; fillForm();
-  } else if (NUMS.includes(k)) st[k] = Math.max(0, parseFloat(v) || 0);
+    st = { ...st, model: v, ...defaults(v), ...(sameUnit ? {} : { area: 0, total: 0, fence: 0 }) }; fillForm();
+  } else if (k === "same") st.same = e.target.checked;
+  else if (NUMS.includes(k)) {
+    st[k] = Math.max(0, parseFloat(v) || 0);
+    if (st.from > st.ny) F.from.value = F.ny.value = st.from = st.ny = st[k];
+  }
   else {
     st[k] = v;
     if (k === "range" && SUBDIV[v]) F.subdiv.value = st.subdiv = SUBDIV[v];
@@ -151,6 +168,10 @@ $("#sheet").addEventListener("focusout", e => {
 $("#sheet").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.off) { const id = b.dataset.off, r = est.years.flatMap(y => y.rows).find(x => x.id === id), off = !r.off; set(id, { off: off === r.off0 ? undefined : off }); render(); }
+  if (b.dataset.fill) {                           // whole hundredths of a man-day, rounded down so the ceiling is not crossed
+    const r = contingency(est.years.find(y => y.i === +b.dataset.fill)), days = Math.floor((r.amt + +b.dataset.left) / st.wage * 100 + 1e-6) / 100;
+    set(r.id, { r: days * r.per / r.qty }); render();
+  }
   if (b.dataset.add) {
     const y = b.dataset.add, list = st.extra[y] ||= [], id = Math.max(0, ...list.map(r => r.id)) + 1;
     list.push(newRow(id, b.dataset.md === "1")); render();
@@ -213,9 +234,9 @@ function buildWorkbook(X) {
     put([a, , , b, , c === "मजदूरी दर" ? "मजदूरी दर (₹/दिवस)" : c, , , wage ? st.wage : d], { merge: [[1, 3], [4, 5], [6, 8]], align: { 1: "left", 4: "left", 6: "left", 9: "left" } });
     if (wage) wageAt = `$I$${r}`;
   }
-  const secRows = {}, num4 = { 4: "#,##0.###", 6: "#,##0.00##", 8: "#,##0.00", 9: INR }, tots = [];
-  est.years.forEach((y, yi) => {
-    put([], { plain: 1 });
+  const secRows = {}, num4 = { 4: "#,##0.###", 6: "#,##0.00##", 8: "#,##0.00", 9: INR }, tots = {}; let fenAt;
+  est.years.forEach(y => {
+    const yi = y.i; put([], { plain: 1 });
     put([`${y.name} (${y.fy})`], { bold: 1, size: 13, fill: "FFDBE7D3", merge: [[1, 9]], align: C });
     put(heads, { bold: 1, fill: "FFF3F6F0", align: Object.fromEntries(heads.map((_, i) => [i + 1, "center"])) });
     const first = r + 1; let sec = [];
@@ -223,25 +244,30 @@ function buildWorkbook(X) {
       if (x.off) continue;
       if (x.s !== undefined) { sec = secRows[`${yi}.${i}`] = []; put([, , x.s], { bold: 1, fill: "FFF7F9F5", merge: [[3, 9]] }); continue; }
       const n = r + 1;
-      if (x.pct) { const of = x.of ? secRows[x.of] || [] : sec; put([x.no, x.c, x.d, , , x.rate, x.rl || "% (फेंसिंग)", , fx(of.length ? `ROUND((${of.map(k => "I" + k).join("+")})*F${n}/100,0)` : "0", x.amt)], { fmt: num4 }); continue; }
+      if (x.pct) { const of = x.of ? secRows[x.of] || [] : sec; put([x.no, x.c, x.d, , , x.rate, x.rl || "% (फेंसिंग)", , fx(of.length ? `ROUND((${of.map(k => "I" + k).join("+")})*F${n}/100,0)` : `ROUND(${x.base}*F${n}/100,0)`, x.amt)], { fmt: num4 }); continue; }
       const rate = x.mode === "mixed" ? fx(`${x.rs}+${x.md}*${wageAt}`, x.rate) : x.rate;
       const days = x.mode === "md" ? fx(`ROUND(D${n}*F${n}/${x.per},2)`, x.days) : undefined;
       put([x.no, x.c, x.d, x.qty, x.u, rate, x.rl, days, fx(x.mode === "md" ? `ROUND(H${n}*${wageAt},0)` : `ROUND(D${n}*F${n},0)`, x.amt)], { fmt: num4 });
       sec.push(n);
     }
     const last = r, lab = { merge: [[1, 7]], fmt: num4, align: { 1: "right" } };
+    if (m.fsec in secRows && m.fsec.startsWith(yi + ".")) fenAt = `(${secRows[m.fsec].map(k => "I" + k).join("+")})`;
     const s = put(["कार्य योग", , , , , , , fx(`SUM(H${first}:H${last})`, y.days), fx(`SUM(I${first}:I${last})`, y.sum)], { ...lab, bold: 1 });
     let f = `I${s}`;
     if (y.pct) f += `+I${put([`सामग्री/मजदूरी दरों में आकस्मिक वृद्धि ${num(y.pct)}%`, , , , , , , , fx(`ROUND(I${s}*${y.pct}/100,0)`, y.escAmt)], lab)}`;
-    tots.push(put([`${y.name} का कुल व्यय`, , , , , , , , fx(f, y.total)], { ...lab, bold: 1, fill: "FFEAF1E5" }));
+    tots[yi] = put([`${y.name} का कुल व्यय`, , , , , , , , fx(f, y.total)], { ...lab, bold: 1, fill: "FFEAF1E5" });
   });
   put([], { plain: 1 });
   put(["वर्षवार व्यय का गोशवारा"], { bold: 1, size: 13, fill: "FFDBE7D3", merge: [[1, 9]], align: C });
   const g = { merge: [[2, 3], [4, 5], [6, 7], [8, 9]], fmt: { 4: INR, 6: INR, 8: "#,##0.00" }, align: { 2: "left", 4: "right", 6: "right", 8: "right" } };
   put(["क्र.", "वर्ष", , "राशि (₹)", , `प्रति ${m.base} (₹)`, , unitName(m)], { ...g, bold: 1, fill: "FFF3F6F0" });
-  const g0 = r + 1, per = (n, v) => [fx(`ROUND(D${n}/${st.area},0)`, rnd(v / st.area)), , fx(`ROUND(D${n}/${planted(est.m) ? est.plants : `${st.area}/${wageAt}`},2)`, rnd(unitCost(v), 2))];
-  est.years.forEach((y, i) => put([i + 1, `${y.name} (${y.fy})`, , fx(`I${tots[i]}`, y.total), , ...per(r + 1, y.total)], g));
-  put([, `महायोग (${rangeNames()})`, , fx(`SUM(D${g0}:D${r})`, est.total), , ...per(r + 1, est.total)], { ...g, bold: 1, fill: "FFEAF1E5" });
+  const g0 = r + 1, per = (n, v, ha) => [fx(`ROUND(D${n}/${ha},0)`, rnd(v / ha)), , fx(`ROUND(D${n}/${planted(est.m) ? est.plants : `${ha}/${wageAt}`},2)`, rnd(unitCost(v, v / ha), 2))];
+  for (const [i, l] of abstract().entries()) {
+    const pct = l.y.pct, fen = pct ? `(${fenAt}+ROUND(${fenAt}*${pct}/100,0))` : fenAt, at = `I${tots[l.y.i]}`;
+    put([i + 1, l.name, , fx(l.f0 ? fen : l.t ? `${at}-${fen}` : at, l.amt), , ...per(r + 1, l.amt, l.ha)], g);
+  }
+  const g1 = r, sum = (c, v) => fx(`SUM(${c}${g0}:${c}${g1})`, v), perAll = est.tot === st.area ? per(r + 1, est.total, st.area) : [sum("F", est.perHa), , fx(`ROUND(F${r + 1}/${wageAt},2)`, rnd(est.perHa / st.wage, 2))];
+  put([, `महायोग (${rangeNames()})`, , sum("D", est.total), , ...perAll], { ...g, bold: 1, fill: "FFEAF1E5" });
   put([], { plain: 1 }); ws.getRow(r).height = 50;
   const S = signs(), sg = { plain: 1, merge: [[1, 3], [4, 6], [7, 9]], align: { 1: "center", 4: "center", 7: "center" } };
   put([S[0][0], , , S[1][0], , , S[2][0]], { ...sg, bold: 1 }); put([S[0][1], , , S[1][1], , , S[2][1]], sg);

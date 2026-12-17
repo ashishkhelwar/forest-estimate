@@ -30,12 +30,15 @@
     <fieldset>
       <legend>नाप एवं दर</legend>
       <label><span id="areaLabel">रोपण रकबा (हे.)</span><input name="area" type="number" min="0" step="any" inputmode="decimal"></label>
+      <label id="totalWrap">कुल रकबा, सर्वे एवं फेंसिंग (हे.)<input name="total" type="number" min="0" step="any" inputmode="decimal"></label>
       <label id="densWrap"><span id="densLabel">पौधे प्रति हे.</span><input name="density" type="number" min="1" step="any" inputmode="decimal"></label>
       <label id="fenceWrap">फेंसिंग, GPS परिधि (र.मी.)<input name="fence" type="number" min="0" step="any" inputmode="decimal"></label>
       <label>मजदूरी दर (₹/दिवस)<input name="wage" type="number" min="1" step="any" inputmode="decimal"></label>
-      <label>प्रथम वर्ष<select name="fy"></select></label>
+      <label>प्रारंभ वित्तीय वर्ष<select name="fy"></select></label>
       <label>दर वृद्धि प्रति वर्ष (%)<input name="esc" type="number" min="0" max="50" step="any" inputmode="decimal"></label>
-      <label id="nyWrap">परियोजना अवधि<select name="ny"><option value="20">20 वर्ष</option><option value="10">10 वर्ष</option></select></label>
+      <label>प्राक्कलन किस वर्ष से<select name="from"></select></label>
+      <label>किस वर्ष तक<select name="ny"></select></label>
+      <label id="sameWrap" class="wide check"><input name="same" type="checkbox"> सर्वे एवं कार्य एक ही वित्तीय वर्ष में</label>
     </fieldset>
     <div id="warn" role="status"></div>
     <fieldset>

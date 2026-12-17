@@ -51,6 +51,8 @@ thead th { text-align: center; background: #f3f6f0; font-weight: 600; }
 .sum td:first-child, .esc td:first-child { text-align: right; }
 .tot td { background: #eaf1e5; }
 .code { font-size: 13px; color: var(--soft); width: 92px; }
+.check { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+label.check input { width: 20px; min-height: 20px; margin: 0; }
 td input { width: 88px; padding: 2px 4px; text-align: right; border: 1px solid transparent; border-bottom-color: #b9c3cf; background: transparent; border-radius: 2px; }
 td input:hover { border-color: #b9c3cf; }
 .chg, td input.chg { color: var(--red); font-weight: 600; }
@@ -62,6 +64,10 @@ td input:hover { border-color: #b9c3cf; }
 .act button:hover { color: var(--red); }
 .off td:not(.act) { text-decoration: line-through; color: #8a93a3; }
 .off.sec td, .off.opt td { text-decoration: none !important; color: #5c6675 !important; }
+.limit { margin: 6px 0 0; font-size: 15px; color: var(--soft); }
+.limit.over { color: var(--red); }
+.limit button { min-height: 32px; padding: 0 10px; border: 1px solid #8a9a83; border-radius: 3px; background: #fff; cursor: pointer; font-size: 15px; }
+.limit button:hover { background: var(--note); }
 .add { margin-top: 6px; display: flex; gap: 8px; }
 .add button { min-height: 36px; padding: 2px 12px; border: 1px solid #8a9a83; border-radius: 3px; background: #fff; cursor: pointer; font-size: 15px; }
 .add button:hover { background: var(--note); }
@@ -83,7 +89,7 @@ td input:hover { border-color: #b9c3cf; }
 @media print {
   @page { size: A4; margin: 11mm 10mm 13mm; @bottom-center { content: "पृष्ठ " counter(page) " / " counter(pages); font-size: 9pt; } }
   body { background: #fff; color: #000; }
-  .bar, form, #summary, .act, .add, .note, .spec, .off { display: none !important; }
+  .bar, form, #summary, .act, .add, .limit, .note, .spec, .off { display: none !important; }
   .desk { display: block; padding: 0; max-width: none; }
   #sheet { padding: 0; box-shadow: none; overflow: visible; }
   table { font-size: 9pt; line-height: 1.3; }
