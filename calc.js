@@ -30,14 +30,15 @@ function estimate(norms, st) {
   const shift = yi => yi && (st.same ?? m.same) && m.same !== undefined ? yi - 1 : yi, from = (st.from || 1) - 1;
   const all = m.years.slice(0, st.ny || m.years.length).map((src, yi) => {
     const extra = (st.extra?.[yi] || []);
-    const rows = [...src, ...(extra.length ? [{ s: "अन्य कार्य" }, ...extra.map(r => ({ ...r, extra: 1 }))] : [])];
+    const own = src.map((r, i) => ({ ...r, i })), rows = [...own.filter(r => r.after === undefined).flatMap(r => [r, ...own.filter(x => x.after === r.i)]), ...(extra.length ? [{ s: "अन्य कार्य", i: src.length }, ...extra.map(r => ({ ...r, extra: 1 }))] : [])];
     let section = 0, head, no = 0, days = 0, sum = 0; const qty = {};
-    const out = rows.map((r0, i) => {
-      if (r0.s !== undefined) { section = 0; head = `${yi}.${i}`; return r0; }
+    const out = rows.map(r0 => {
+      const i = r0.i;
+      if (r0.s !== undefined) { section = 0; head = `${yi}.${i}`; return { ...r0, id: head }; }
       const id = `${yi}.${r0.extra ? "x" + r0.id : i}`, o = { ...st.ov?.[id] };
       const sel = r0.o ? (r0.f === undefined ? o : st.ov?.[r0.f])?.o || 0 : 0;      // chosen specification
-      const r = { ...r0, ...r0.o?.[sel] }, off0 = !!(r.off || r.opt || (r.by === "ha" && !st.area));
-      const x = { ...r, id, sel, lock: fixedRate(m, st.model, r), d: o.d ?? r.d, off: o.off ?? off0, off0, changed: {} };
+      const r = { ...r0, ...r0.o?.[sel] }, hid = r.when !== undefined && (st.ov?.[r.when]?.o || 0) !== r.is, off0 = !!(hid || r.off || r.opt || (r.by === "ha" && !st.area));
+      const x = { ...r, id, sel, lock: fixedRate(m, st.model, r), d: o.d ?? r.d, hid, off: hid || (o.off ?? off0), off0, changed: {} };
       if (x.lock) o.r = undefined;
       if (r.pct) {
         x.rate = o.r ?? r.pct; x.base = r.of ? secs[r.of] || 0 : section; x.amt = rnd(x.base * x.rate / 100);

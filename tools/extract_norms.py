@@ -522,6 +522,15 @@ for k, y in (("rdf", 2), ("anr", 1), ("rdbf", 2)):
     for t in ("0.60 मी. तक", "0.61 से 1.25"):
         options(k, y, t, [("घन मीटर से", {})] + [(f"बोल्डर चेकडेम {m} मी. – प्रति नग", {**LBCD(m, md), "n": RATE_N}) for m, md in ((3, 2.738), (4, 3.65), (5, 5.074), (6, 7.8055))]
             + [("कंटूर स्टोन बंड – ₹1,281 प्रति नग", each(BUND, 1281)), ("स्टैगर्ड ट्रेंच – ₹275 प्रति नग", each(SCTR, 275))])
+# Soil-moisture work wherever it comes up: the structure list of PWC as one more choice. The rows go at the end of the year, since a row's place is its id in
+# saved files; `after` puts them under the choice on the sheet, and they are there only while it is made (`when` row has choice `is`).
+for k, y in (("campa", 1), ("rdf", 2), ("anr", 1), ("rdbf", 2)):
+    rows = M[k]["years"][y - 1]; at = next(i for i, r in enumerate(rows) if r.get("d", "").startswith("भू-जल संरक्षण कार्य")); key = f"{y - 1}.{at}"
+    rows[at]["o"].append({"t": "संरचनावार, PWC अनुसार – हर संरचना की संख्या भरें", **LBCD(5, 5.074), "int": 0, "n": "हर संरचना की संख्या भरें। जो संरचना नहीं बनानी है उसे हटाएँ।"})
+    for r in (r for yr in M[k]["years"] for r in yr if r.get("f") == key): r["o"].append({})
+    for j, r in enumerate(M["pwc"]["years"][1][2:9]):
+        drop = ("opt", "o", "f") if "f" in r else ()
+        rows.append({**{a: b for a, b in r.items() if a not in drop}, "after": at, "when": key, "is": len(rows[at]["o"]) - 1})
 # Heading of the fencing section: its cost is shown on its own line, per hectare of the fenced (total) area.
 for k in ("rdf", "anr"):
     M[k]["fsec"] = next(f"{y}.{i}" for y, rows in enumerate(M[k]["years"]) for i, r in enumerate(rows) if r.get("s") == "फेंसिंग कार्य")

@@ -47,7 +47,7 @@ assert(Math.abs(big - (11598117 + (836352 - 230400) + (40656 - 1271))) <= 3, "32
 assert.deepEqual(estimate(N, { ...st, area: 1.4, fence: 440, ov: {} }).years.slice(4, 9).map(y => y.total), [25219, 26270, 24591, 25537, 26482]);
 // Optional heads cost nothing and leave no heading behind until added.
 const plain = estimate(N, { ...st, area: 10, fence: 0, ov: {} }).years[0].rows;
-assert(plain.filter(r => r.opt).length === 8 && plain.filter(r => r.opt).every(r => r.off && r.amt === 0) && plain.filter(r => r.s).at(-1).off);
+assert(plain.filter(r => r.opt && !r.hid).length === 8 && plain.filter(r => r.opt).every(r => r.off && r.amt === 0) && plain.filter(r => r.s).at(-1).off);
 
 // 2c. Choosing a specification gives the sanctioned or printed figure, and rows that depend on it follow.
 const pickRow = (t, label) => { const r = N.campa.years[0][+row(t).slice(2)], i = r.o.findIndex(x => x.t.startsWith(label)); assert(i > 0, label); return { [row(t)]: { o: i } }; };
@@ -167,6 +167,17 @@ for (const [n, w, t] of [[50000, 365, [250924.5, 883386.55, 136735]], [100000, 3
 }
 const extraMoney = N.nursery.years[0].findIndex(r => r.d.startsWith("अन्य आकस्मिक")); assert.equal(stops(nur(50000, 365, { ["0." + extraMoney]: { r: .9 } })), 1);
 assert.equal(estimate(N, { ...nur(50000, 365), from: 2, ny: 2 }).years[0].fy, "2026-27");
+
+// Soil-moisture work of RDF, RDBF, ANR and CAMPA can list structures as PWC does: same rows, rates and amounts, under the choice, and gone when it is undone.
+const pq = [200, 12, 30, 400], pwo = { [pw(1, "भू-जल संरक्षण कार्य (")]: { o: 1, q: pq[0] }, "1.2": { q: pq[1] }, "1.3": { q: pq[2] }, "1.4": { q: pq[3] }, "1.7": { off: false, q: 1 } }, asPwc = pwc(300, pwo).years[1].rows.slice(1, 9);
+for (const k of ["campa", "rdf", "anr", "rdbf"]) {
+  const y = N[k].years.findIndex(rows => rows.some(r => r.when)), rows = N[k].years[y], list = rows.flatMap((r, i) => r.when ? [i] : []), [my, mi] = rows[list[0]].when.split("."), main = `${my}.${mi}`, is = rows[list[0]].is;
+  assert.equal(+my, y); assert.deepEqual(list, [...Array(7)].map((_, i) => rows.length - 7 + i));
+  const ov = { [main]: { o: is, q: pq[0], off: false } }; [1, 2, 3].forEach(i => ov[`${y}.${list[i - 1]}`] = { q: pq[i] }); ov[`${y}.${list[5]}`] = { off: false, q: 1 };
+  const base = { model: k, area: 300, density: N[k].plants, fence: 0, wage: 365, esc: 0, fy: 2026 }, shown = estimate(N, { ...base, ov }).years[y].rows, at = shown.findIndex(r => r.id === main);
+  assert.deepEqual(shown.slice(at, at + 8).map(r => [r.d, r.rate, r.amt]), asPwc.map(r => [r.d, r.rate, r.amt]), k);
+  assert(estimate(N, { ...base, ov: { ...ov, [main]: {} } }).years[y].rows.filter(r => r.when).every(r => r.hid && r.off && !r.amt));
+}
 
 // 3. Sample: 440 rm needs 161 poles; percentages apply to the fencing section only.
 const s = estimate(N, { ...st, area: 1.4, fence: 440, ov: {} }).years[0].rows;

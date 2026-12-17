@@ -52,6 +52,7 @@ function fillForm() {
 }
 
 function rowHTML(r) {
+  if (r.hid) return "";
   if (r.s !== undefined) return `<tr class="sec${r.off ? " off" : ""}"><td></td><td></td><td colspan="7">${esc(r.s)}</td><td class="act"></td></tr>`;
   const inp = (k, v) => `<input id="${k}${r.id}" data-id="${r.id}" data-k="${k}" type="number" min="0" step="any" value="${+v.toFixed(4)}" class="${r.changed[k] ? "chg" : ""}" aria-label="${k === "q" ? "मात्रा" : "दर"}, ${esc(r.d.slice(0, 40))}">`;
   const pick = r.o && r.f === undefined ? `<select class="spec${r.sel ? " chg" : ""}" id="o${r.id}" data-o="${r.id}" aria-label="विनिर्देश चुनें: ${esc(r.d.slice(0, 40))}">${r.o.map((x, i) => `<option value="${i}"${i === r.sel ? " selected" : ""}>${esc(x.t)}</option>`).join("")}</select>` : "";
@@ -160,7 +161,7 @@ $("#sheet").addEventListener("change", e => {
   if (o) {                                        // a new specification brings its own quantity, rate and text, also on rows that depend on it
     const clear = { q: undefined, r: undefined, d: undefined };
     set(o, { ...clear, o: +e.target.value || undefined });
-    NORMS[st.model].years.forEach((rows, y) => rows.forEach((r, j) => { if (r.f === o) set(`${y}.${j}`, { ...clear, off: undefined }); }));
+    NORMS[st.model].years.forEach((rows, y) => rows.forEach((r, j) => { if (r.f === o || r.when === o) set(`${y}.${j}`, { ...clear, off: undefined }); }));
     return redraw();
   }
   if (!k) return;
@@ -248,9 +249,9 @@ function buildWorkbook(X) {
     put([`${y.name} (${y.fy})`], { bold: 1, size: 13, fill: "FFDBE7D3", merge: [[1, 9]], align: C });
     put(heads, { bold: 1, fill: "FFF3F6F0", align: Object.fromEntries(heads.map((_, i) => [i + 1, "center"])) });
     const first = r + 1; let sec = [];
-    for (const [i, x] of y.rows.entries()) {
+    for (const x of y.rows) {
       if (x.off) continue;
-      if (x.s !== undefined) { sec = secRows[`${yi}.${i}`] = []; put([, , x.s], { bold: 1, fill: "FFF7F9F5", merge: [[3, 9]] }); continue; }
+      if (x.s !== undefined) { sec = secRows[x.id] = []; put([, , x.s], { bold: 1, fill: "FFF7F9F5", merge: [[3, 9]] }); continue; }
       const n = r + 1;
       if (x.pct) { const of = x.of ? secRows[x.of] || [] : sec; put([x.no, x.c, x.d, , , x.rate, x.rl || "% (फेंसिंग)", , fx(of.length ? `ROUND((${of.map(k => "I" + k).join("+")})*F${n}/100,0)` : `ROUND(${x.base}*F${n}/100,0)`, x.amt)], { fmt: num4 }); continue; }
       const rate = x.mode === "mixed" ? fx(`${x.rs}+${x.md}*${wageAt}`, x.rate) : x.rate;
