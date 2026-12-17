@@ -5,7 +5,7 @@ Enter area, fencing length and wage rate; edit quantities; then print, save as P
 
 It also covers how ranges prepare running works: one later year alone, survey and work in the same or different years, a total area larger than the area treated (or fencing only), and a line under each year showing what is left of its budget.
 
-Rates printed in the norms are locked. RDF, RDBF, ANR, PWC, WSM and SMC have a fixed yearly budget (norm per hectare at the wage entered, forestry and fencing separately); print and Excel stay off while any year is over it.
+Rates printed in the norms are locked. RDF, RDBF, ANR, PWC, WSM, SMC and nursery have a fixed yearly budget (norm per hectare, or per plant, at the wage entered, forestry and fencing separately); print and Excel stay off while any year is over it.
 
 Open `index.html` in a browser. There is nothing to install and no server. Entries stay in your own browser; use **फ़ाइल सहेजें** to keep or share an estimate as a file.
 
@@ -20,8 +20,7 @@ Open `index.html` in a browser. There is nothing to install and no server. Entri
 | ANR, assisted natural regeneration (सहायक प्राकृतिक पुनरोत्पादन) | Norms table 2 (2A, 2B, 2C) |
 | PWC, protection, and WSM, watershed management (संरक्षण / वाटरशेड प्रबंधन कार्यवृत्त) | Norms table 5 |
 | SMC, soil and water conservation (भू-जल संरक्षण कार्यवृत्त) | Norms table 6 |
-
-Planned: nursery.
+| Nursery, mixed plants in 15×25 cm polypots (मिश्रित पौधा तैयारी) | Norms tables 15A, 15B, 15C |
 
 ## Files
 

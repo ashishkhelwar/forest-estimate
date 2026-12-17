@@ -103,6 +103,7 @@ td input:hover { border-color: #b9c3cf; }
   .chg, td input.chg { color: #000; font-weight: 400; }
   thead { display: table-header-group; }
   tr, .gosh, .sign { break-inside: avoid; }
-  .sec, caption { break-after: avoid; }
+  .sec, caption, .gosh { break-after: avoid; }
+  .sign { margin-top: 60px; break-before: avoid; }
   .sum, .esc { break-before: avoid; }
 }

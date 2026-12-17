@@ -1,6 +1,7 @@
 // Pure estimate arithmetic. Used by the page, the Excel export and test.js.
 const YEAR_NAMES = ["प्रथम", "द्वितीय", "तृतीय", "चतुर्थ", "पंचम", "षष्ठम", "सप्तम", "अष्टम", "नवम", "दशम", "ग्यारहवाँ", "बारहवाँ", "तेरहवाँ",
   "चौदहवाँ", "पन्द्रहवाँ", "सोलहवाँ", "सत्रहवाँ", "अठारहवाँ", "उन्नीसवाँ", "बीसवाँ"];
+const yearName = (m, i) => m.parts ? m.parts[i] : `${YEAR_NAMES[i]} वर्ष`;
 const rnd = (x, n = 0) => Math.round((x + Number.EPSILON * Math.sign(x)) * 10 ** n + 1e-7) / 10 ** n;
 
 // Shortest boundary that can enclose the area (a circle), in metres.
@@ -43,13 +44,13 @@ function estimate(norms, st) {
       } else {
         const q0 = r.q * driver[r.by || "fix"];
         if (r.bal) x.qty = o.q ?? Math.max(0, rnd(qty[r.bal[0]] - qty[r.bal[1]], 3));
-        else x.qty = o.q ?? (r.int ? Math.max(Math.round(q0), q0 > 0 ? 1 : 0) : rnd(q0, 3));
+        else x.qty = o.q ?? (r.int ? Math.max(Math.round(q0), q0 > 0 ? 1 : 0) : rnd(q0, r.times ? 4 : 3));
         qty[i] = x.qty;
         // A rate can be man-days, rupees, or (fencing lump sum) rupees that include 0.25 man-day per metre.
         const mixed = r.md > 0 && r.rs > 0;
         x.mode = mixed ? (o.r === undefined ? "mixed" : "rs") : r.md > 0 ? "md" : "rs";
         x.rate = o.r ?? (mixed ? r.rs + r.md * st.wage : r.md || r.rs);
-        if (x.mode === "md") { x.days = rnd(x.qty * x.rate / r.per, 2); x.amt = rnd(x.days * st.wage); }
+        if (x.mode === "md") { x.days = rnd(x.qty * (r.times || 1) * x.rate / r.per, 2); x.amt = rnd(x.days * st.wage); }
         else x.amt = rnd(x.qty * x.rate);
         x.changed.q = o.q !== undefined;
       }
@@ -68,7 +69,7 @@ function estimate(norms, st) {
     const work = out.some(r => r.by === "tot") ? tot : st.area || tot, f0 = m.fsec?.startsWith(yi + ".") ? secs[m.fsec] || 0 : 0, fen = f0 + rnd(f0 * pct / 100);
     // Lines of the yearly abstract: fencing apart from forestry, each per hectare of its own area.
     const lines = fen ? [{ t: "वानिकी कार्य", amt: total - fen, ha: work }, { t: "फेंसिंग कार्य", amt: fen, f0, ha: tot }].filter(l => l.amt) : [{ t: "", amt: total, ha: work }];
-    return { i: yi, lines, main: total - fen, fen, name: `${YEAR_NAMES[yi]} वर्ष`, fy: `${st.fy + fyi}-${String((st.fy + fyi + 1) % 100).padStart(2, "0")}`, rows: out, days: rnd(days, 2), sum, pct, escAmt, total };
+    return { i: yi, lines, main: total - fen, fen, name: yearName(m, yi), fy: `${st.fy + fyi}-${String((st.fy + fyi + 1) % 100).padStart(2, "0")}`, rows: out, days: rnd(days, 2), sum, pct, escAmt, total };
   });
   const years = all.slice(from), total = years.reduce((a, y) => a + y.total, 0);
   const perHa = tot === st.area ? total / st.area : years.flatMap(y => y.lines).reduce((a, l) => a + rnd(l.amt / l.ha), 0);
@@ -96,7 +97,7 @@ const fixedRate = (m, k, r) => !r.extra && !r.est && (k === "campa" ? /^PCCF \d/
 function warnings(m, st) {
   const w = [];
   const tot = totalArea(m, st), from = st.from || 1, to = st.ny || m.years.length;
-  if (!(st.area > 0) && !(m.tot && tot > 0)) return [["stop", `${m.base === "हे." ? "रकबा" : "लंबाई"} भरें।`]];
+  if (!(st.area > 0) && !(m.tot && tot > 0)) return [["stop", `${m.parts ? "पौधों की संख्या" : m.base === "हे." ? "रकबा" : "लंबाई"} भरें।`]];
   if (m.tot && st.total > 0 && st.total < st.area) w.push(["stop", "कुल रकबा कार्य योग्य रकबे से कम है। जाँचें।"]);
   if (m.fence && m.base === "हे." && m.years.slice(from - 1, to).flat().some(r => r.by === "fence")) {
     const min = Math.ceil(minFence(st.area));

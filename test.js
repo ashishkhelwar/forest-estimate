@@ -6,7 +6,7 @@ const N = require("./norms.js"), { estimate, limits, warnings, normFence, minFen
 //    (up to half a day's wage), and costs two Talika-8 rows at an old wage of 318 instead of 365.
 let rows = 0;
 for (const [k, m] of Object.entries(N)) {
-  if (["campa", "rdf", "rdbf", "anr", "pwc", "wsm", "smc"].includes(k)) continue;
+  if (["campa", "rdf", "rdbf", "anr", "pwc", "wsm", "smc", "nursery"].includes(k)) continue;
   const e = estimate(N, { model: k, area: 1, density: m.plants, fence: m.fence, wage: 365, esc: 0, fy: 2026 });
   e.years.forEach((y, i) => {
     let old = 0;
@@ -158,6 +158,15 @@ const lock = estimate(N, { ...R7, esc: 5, ov: { [rr(1, "सघन जड़")]: 
 assert.deepEqual([L.find(r => r.d?.includes("सघन जड़")).rate, L.find(r => r.d?.startsWith("अन्य आकस्मिक")).rate, lock.years[3].pct], [9, .5, 0]);
 assert(estimate(N, { ...base0(), ov: { "0.1": { r: 1 } } }).years[0].rows[1].rate !== 1);
 function base0() { return { model: "t9", area: 10, density: 1100, fence: 0, wage: 365, esc: 0, fy: 2026 }; }
+
+// Nursery: Talika 15A, 15B and 15C at 50,000 plants; then the division's own projects of 1,00,000 plants at wage 363 and 300, and 44,190 at 363.
+const nur = (area, wage, ov = {}) => ({ model: "nursery", area, density: 0, fence: 0, wage, esc: 5, fy: 2026, ov });
+for (const [n, w, t] of [[50000, 365, [250924.5, 883386.55, 136735]], [100000, 363, [500849.9, 1760427.1, 272114]], [200000, 300, [938756.5, 3121056.2, 458800]], [44190, 363, [221325.57, 777932.74, 120247.18]], [5059, 363, [25337.71, 89063.4, 13767.38]]]) {
+  const e = estimate(N, nur(n, w)); e.years.forEach((y, i) => assert(Math.abs(y.total - t[i]) <= 12, `nursery ${n} part ${i + 1}: ${y.total}`));
+  assert.deepEqual(e.years.map(y => y.fy), ["2026-27", "2026-27", "2027-28"]); assert.equal(stops(nur(n, w)), 0);
+}
+const extraMoney = N.nursery.years[0].findIndex(r => r.d.startsWith("अन्य आकस्मिक")); assert.equal(stops(nur(50000, 365, { ["0." + extraMoney]: { r: .9 } })), 1);
+assert.equal(estimate(N, { ...nur(50000, 365), from: 2, ny: 2 }).years[0].fy, "2026-27");
 
 // 3. Sample: 440 rm needs 161 poles; percentages apply to the fencing section only.
 const s = estimate(N, { ...st, area: 1.4, fence: 440, ov: {} }).years[0].rows;
