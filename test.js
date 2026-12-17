@@ -6,7 +6,7 @@ const N = require("./norms.js"), { estimate, warnings, normFence, minFence } = r
 //    (up to half a day's wage), and costs two Talika-8 rows at an old wage of 318 instead of 365.
 let rows = 0;
 for (const [k, m] of Object.entries(N)) {
-  if (["campa", "rdf", "rdbf", "anr"].includes(k)) continue;
+  if (["campa", "rdf", "rdbf", "anr", "pwc", "wsm"].includes(k)) continue;
   const e = estimate(N, { model: k, area: 1, density: m.plants, fence: m.fence, wage: 365, esc: 0, fy: 2026 });
   e.years.forEach((y, i) => {
     let old = 0;
@@ -104,6 +104,19 @@ assert.deepEqual(ours.years.map(y => y.fy), ["2026-27", "2027-28", "2028-29", "2
 const tr = anr(100, 0, { [an(0, "भू-जल संरक्षण कार्य (")]: { o: 1 } }).years[0], lump = anr(100, 0, {}).years[0];
 assert(tr.rows.find(r => r.d?.includes("ए-फ्रेम")).amt > 0 && tr.total <= lump.total && tr.total > lump.total * .99);
 
+// 2g. PWC and watershed: Talika 5 at 100 ha, then a coupe sanctioned in 2026-27 (184.38 ha surveyed, 175.59 ha worked, structures counted).
+const pw = (y, t) => { const i = N.pwc.years[y].findIndex(r => r.d?.includes(t)); assert(i > 0, t); return `${y}.${i}`; };
+const pst = (area, ov) => ({ model: "pwc", area, density: 0, fence: 0, wage: 365, esc: 0, fy: 2026, ov }), pwc = (area, ov) => estimate(N, pst(area, ov));
+pwc(100, {}).years.forEach((y, i) => assert(Math.abs(y.total - [51100, 430700, 45351.25, 38325][i]) <= 1, `PWC year ${i + 1}: ${y.total}`));
+assert.deepEqual(N.wsm.years, N.pwc.years);
+const lsp = amt => ({ r: amt / 365 / 175.59 }), pov = { [pw(0, "सीमांकन")]: { q: 184.38 }, [pw(0, "सैम्पल")]: { q: 18 }, [pw(0, "मानचित्र")]: lsp(17304),
+  [pw(1, "भू-जल संरक्षण कार्य (")]: { o: 1, q: 40 }, [pw(1, ") 6 मी.")]: { q: 40 }, [pw(1, "कंटूर स्टोन")]: { q: 325 }, [pw(1, "स्टैगर्ड")]: { off: true }, [pw(1, "अन्य आकस्मिक")]: lsp(74993),
+  [pw(2, "रखरखाव")]: { o: 1 }, [pw(2, "अन्य आकस्मिक")]: lsp(35009), [pw(3, "अन्य आकस्मिक")]: lsp(47541) };
+pwc(175.59, pov).years.forEach((y, i) => assert(Math.abs(y.total - [94218, 756266, 79718, 67251][i]) <= 3, `sanctioned PWC year ${i + 1}: ${y.total}`));
+// The limit note appears only when the structures differ from the norm, and upkeep follows the structures.
+assert.equal(warnings(N.pwc, pst(175.59, {})).length, 0); assert(warnings(N.pwc, pst(175.59, pov))[0][1].includes("अधिक"));
+assert(warnings(N.pwc, pst(175.59, { [pw(1, "भू-जल संरक्षण कार्य (")]: { o: 1, q: 1 } }))[0][1].includes("शेष"));
+
 // 3. Sample: 440 rm needs 161 poles; percentages apply to the fencing section only.
 const s = estimate(N, { ...st, area: 1.4, fence: 440, ov: {} }).years[0].rows;
 assert.equal(s.find(r => r.d?.includes("पोल क्रय")).qty, 161);
@@ -119,4 +132,4 @@ assert.equal(c.total - a.total, 100);
 assert.equal(normFence(N.t9, 10), 1150); assert.equal(normFence(N.t9, 20), 1700);
 for (let ha = .5; ha < 60; ha += .5) assert(normFence(N.t9, ha) >= minFence(ha), "norm fence too short at " + ha);
 assert.equal(warnings(N.t9, { ...base, area: 20, fence: 1300 })[0][0], "stop");
-console.log("ok:", rows, "norm rows, letter 3355, three sanctioned sites, one ANR coupe, sample poles, edits and guards");
+console.log("ok:", rows, "norm rows, letter 3355, three sanctioned sites, one ANR and one PWC coupe, sample poles, edits and guards");

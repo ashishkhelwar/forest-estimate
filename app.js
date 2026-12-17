@@ -56,14 +56,14 @@ function rowHTML(r) {
   return `<tr class="${r.off ? "off" : ""}${r.opt ? " opt" : ""}"><td class="n">${r.no ?? ""}</td><td class="code">${esc(r.c)}</td>
     <td>${pick}<span contenteditable="plaintext-only" role="textbox" aria-label="कार्य विवरण" data-d="${r.id}" class="${r.changed.d && !r.extra ? "chg" : ""}">${esc(r.d)}</span>${r.n ? `<span class="note">${esc(r.n)}</span>` : ""}</td>
     <td class="n">${r.pct ? "" : inp("q", r.qty)}</td><td>${r.pct ? "" : esc(r.u)}</td><td class="n">${inp("r", r.rate)}</td>
-    <td>${r.pct ? "% (फेंसिंग)" : esc(r.rl)}</td><td class="n">${r.days ? num(r.days, 2) : ""}</td><td class="n">${r.off ? "" : inr(r.amt)}</td><td class="act">${off}</td></tr>`;
+    <td>${esc(r.rl || "% (फेंसिंग)")}</td><td class="n">${r.days ? num(r.days, 2) : ""}</td><td class="n">${r.off ? "" : inr(r.amt)}</td><td class="act">${off}</td></tr>`;
 }
 
 function infoPairs() {
   const { m, plants, fence } = est;
   const comparea = ["कक्ष का रकबा", st.comparea && `${st.comparea} हे.`], basis = ["नार्म्स आधार", `${m.sub}, वर्ष 2026-27`];
   const wage = ["मजदूरी दर", `₹${num(st.wage, 2)} प्रति दिवस`], fencing = ["फेंसिंग लंबाई", `${inr(fence)} र.मी.${st.fence > 0 ? " (GPS परिधि)" : " (अनुमानित)"}`];
-  if (!planted(m)) return [[areaName(m), `${num(st.area)} ${m.base}`], comparea, [siteName(m), st.site], wage, ["कक्ष क्रमांक", st.comp], ["परिक्षेत्र", st.range], m.clump ? ["कुल भिर्रे", `${inr(plants)} (${num(st.density)} प्रति ${m.base})`] : fencing, basis];
+  if (!planted(m)) return [[areaName(m), `${num(st.area)} ${m.base}`], comparea, [siteName(m), st.site], wage, ["कक्ष क्रमांक", st.comp], ["परिक्षेत्र", st.range], m.clump ? ["कुल भिर्रे", `${inr(plants)} (${num(st.density)} प्रति ${m.base})`] : m.fence ? fencing : basis, ...(m.clump || m.fence ? [basis] : [["", ""]])];
   return [[areaName(m), `${num(st.area)} ${m.base}`], ["कुल पौधे", `${inr(plants)} (${inr(st.density)} प्रति ${m.base})`],
     ["रोपण अंतराल", m.spacing], wage,
     ["रोपण स्थल", st.site], ["परिक्षेत्र", st.range], ["कक्ष क्रमांक", st.comp], comparea,
@@ -213,17 +213,17 @@ function buildWorkbook(X) {
     put([a, , , b, , c === "मजदूरी दर" ? "मजदूरी दर (₹/दिवस)" : c, , , wage ? st.wage : d], { merge: [[1, 3], [4, 5], [6, 8]], align: { 1: "left", 4: "left", 6: "left", 9: "left" } });
     if (wage) wageAt = `$I$${r}`;
   }
-  const num4 = { 4: "#,##0.###", 6: "#,##0.00##", 8: "#,##0.00", 9: INR }, tots = [];
-  est.years.forEach(y => {
+  const secRows = {}, num4 = { 4: "#,##0.###", 6: "#,##0.00##", 8: "#,##0.00", 9: INR }, tots = [];
+  est.years.forEach((y, yi) => {
     put([], { plain: 1 });
     put([`${y.name} (${y.fy})`], { bold: 1, size: 13, fill: "FFDBE7D3", merge: [[1, 9]], align: C });
     put(heads, { bold: 1, fill: "FFF3F6F0", align: Object.fromEntries(heads.map((_, i) => [i + 1, "center"])) });
     const first = r + 1; let sec = [];
-    for (const x of y.rows) {
+    for (const [i, x] of y.rows.entries()) {
       if (x.off) continue;
-      if (x.s !== undefined) { sec = []; put([, , x.s], { bold: 1, fill: "FFF7F9F5", merge: [[3, 9]] }); continue; }
+      if (x.s !== undefined) { sec = secRows[`${yi}.${i}`] = []; put([, , x.s], { bold: 1, fill: "FFF7F9F5", merge: [[3, 9]] }); continue; }
       const n = r + 1;
-      if (x.pct) { put([x.no, x.c, x.d, , , x.rate, "% (फेंसिंग)", , fx(sec.length ? `ROUND((${sec.map(k => "I" + k).join("+")})*F${n}/100,0)` : "0", x.amt)], { fmt: num4 }); continue; }
+      if (x.pct) { const of = x.of ? secRows[x.of] || [] : sec; put([x.no, x.c, x.d, , , x.rate, x.rl || "% (फेंसिंग)", , fx(of.length ? `ROUND((${of.map(k => "I" + k).join("+")})*F${n}/100,0)` : "0", x.amt)], { fmt: num4 }); continue; }
       const rate = x.mode === "mixed" ? fx(`${x.rs}+${x.md}*${wageAt}`, x.rate) : x.rate;
       const days = x.mode === "md" ? fx(`ROUND(D${n}*F${n}/${x.per},2)`, x.days) : undefined;
       put([x.no, x.c, x.d, x.qty, x.u, rate, x.rl, days, fx(x.mode === "md" ? `ROUND(H${n}*${wageAt},0)` : `ROUND(D${n}*F${n},0)`, x.amt)], { fmt: num4 });

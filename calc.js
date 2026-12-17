@@ -22,18 +22,19 @@ function estimate(norms, st) {
   const m = norms[st.model], plants = Math.round(st.area * st.density);
   const fence = st.fence > 0 ? st.fence : normFence(m, st.area);
   const driver = { ha: st.area, plant: plants, fence, fix: 1 };
+  const secs = {};      // total of each section, by the place of its heading
   const years = m.years.slice(0, st.ny || m.years.length).map((src, yi) => {
     const extra = (st.extra?.[yi] || []);
     const rows = [...src, ...(extra.length ? [{ s: "अन्य कार्य" }, ...extra.map(r => ({ ...r, extra: 1 }))] : [])];
-    let section = 0, no = 0, days = 0, sum = 0; const qty = {};
+    let section = 0, head, no = 0, days = 0, sum = 0; const qty = {};
     const out = rows.map((r0, i) => {
-      if (r0.s !== undefined) { section = 0; return r0; }
+      if (r0.s !== undefined) { section = 0; head = `${yi}.${i}`; return r0; }
       const id = `${yi}.${r0.extra ? "x" + r0.id : i}`, o = st.ov?.[id] || {};
       const sel = r0.o ? (r0.f === undefined ? o : st.ov?.[r0.f])?.o || 0 : 0;      // chosen specification
       const r = { ...r0, ...r0.o?.[sel] }, off0 = !!(r.off || r.opt);
       const x = { ...r, id, sel, d: o.d ?? r.d, off: o.off ?? off0, off0, changed: {} };
       if (r.pct) {
-        x.rate = o.r ?? r.pct; x.base = section; x.amt = rnd(section * x.rate / 100);
+        x.rate = o.r ?? r.pct; x.base = r.of ? secs[r.of] || 0 : section; x.amt = rnd(x.base * x.rate / 100);
       } else {
         const q0 = r.q * driver[r.by || "fix"];
         if (r.bal) x.qty = o.q ?? Math.max(0, rnd(qty[r.bal[0]] - qty[r.bal[1]], 3));
@@ -49,7 +50,7 @@ function estimate(norms, st) {
       }
       x.changed.r = o.r !== undefined; x.changed.d = o.d !== undefined;
       if (x.off) { x.amt = 0; x.days = 0; return x; }
-      if (!r.pct) section += x.amt;
+      if (!r.pct) secs[head] = section += x.amt;
       x.no = ++no; days += x.days || 0; sum += x.amt;
       return x;
     });
@@ -61,7 +62,7 @@ function estimate(norms, st) {
     const fyi = m.fyo?.[yi] ?? yi, pct = fyi * st.esc, escAmt = rnd(sum * pct / 100), total = sum + escAmt;
     return { name: `${YEAR_NAMES[yi]} वर्ष`, fy: `${st.fy + fyi}-${String((st.fy + fyi + 1) % 100).padStart(2, "0")}`, rows: out, days: rnd(days, 2), sum, pct, escAmt, total };
   });
-  return { m, plants, fence, years, total: years.reduce((a, y) => a + y.total, 0) };
+  return { m, plants, fence, years, secs, total: years.reduce((a, y) => a + y.total, 0) };
 }
 
 function warnings(m, st) {
@@ -72,6 +73,10 @@ function warnings(m, st) {
     if (!m.plants && st.fence > m.fence * st.area) w.push(["note", `नार्म्स में फेंसिंग ${m.fence} र.मी./हे., यानी ${Math.round(m.fence * st.area).toLocaleString("en-IN")} र.मी. है। भरी गई लंबाई इससे अधिक है; प्राक्कलन में कारण लिखें।`]);
     if (m.plants && st.fence > 0 && st.fence < min) w.push(["stop", `${st.area} हे. को घेरने के लिए कम से कम ${min.toLocaleString("en-IN")} र.मी. फेंसिंग चाहिए। भरी गई लंबाई ${st.fence.toLocaleString("en-IN")} र.मी. जाँचें।`]);
     if (!(st.fence > 0)) w.push(["note", st.area < 5 && m.perim ? "फेंसिंग लंबाई वर्गाकार क्षेत्र मानकर ली गई है। GPS परिधि भरें।" : "फेंसिंग लंबाई नार्म्स के औसत से ली गई है। GPS परिधि भरें।"]);
+  }
+  if (m.cap && st.wage > 0) {
+    const lim = rnd(st.area * m.cap[1] * st.wage), got = estimate({ [st.model]: m }, st).secs[m.cap[0]] || 0, n = x => "₹" + Math.abs(rnd(x)).toLocaleString("en-IN");
+    if (Math.abs(got - lim) > 5) w.push(["note", `भू-जल संरक्षण कार्य ${n(got)}; नार्म्स से ${n(lim)}। ` + (got > lim ? `${n(got - lim)} अधिक है: दूसरे कार्य की बचत एवं तकनीकी स्वीकृति आवश्यक (${m.sub}, टीप 5)।` : `${n(lim - got)} शेष।`)]);
   }
   if (m.clump && st.density > 0 && st.density < 50) w.push(["stop", "50 भिर्रे प्रति हे. से कम होने पर बांस वृक्षारोपण (तालिका-13) का प्राक्कलन बनाएँ (तालिका-4, टीप 2)।"]);
   if (m.clump && st.density > 100) w.push(["note", "नार्म्स की अधिकतम दर 100 भिर्रे प्रति हे. के मान से है (तालिका-4, टीप 3)।"]);
