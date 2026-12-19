@@ -47,6 +47,8 @@ const perDp = m => m.parts ? 2 : 0, per1 = n => n.toLocaleString("en-IN", { mini
 
 function fillForm() {
   const m = NORMS[st.model], km = m.base !== "हे.";
+  // Both spacings always offered, plus the norm's own (5×5, 3×2) and any spacing in an older saved file.
+  F.spacing.innerHTML = [...new Set([m.spacing, "3×3 मी.", "2×2 मी.", st.spacing])].filter(Boolean).map(s => `<option>${s}</option>`).join("");
   F.from.innerHTML = F.ny.innerHTML = m.years.map((_, i) => `<option value="${i + 1}">${m.parts ? yearName(m, i) : YEAR_NAMES[i]}</option>`).join("");
   for (const k of [...TEXT, "model", "density", "wage", "esc", "fy", "from", "ny"]) F[k].value = st[k] ?? "";
   F.area.value = st.area || ""; F.fence.value = st.fence || ""; F.total.value = st.total || ""; F.same.checked = !!st.same;
