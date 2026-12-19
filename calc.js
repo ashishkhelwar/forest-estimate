@@ -38,7 +38,7 @@ function estimate(norms, st) {
       const id = `${yi}.${r0.extra ? "x" + r0.id : i}`, o = { ...st.ov?.[id] };
       const sel = r0.o ? (r0.f === undefined ? o : st.ov?.[r0.f])?.o || 0 : 0;      // chosen specification
       const r = { ...r0, ...r0.o?.[sel] }, hid = !!r.hid || (r.when !== undefined && (st.ov?.[r.when]?.o || 0) !== r.is), off0 = !!(hid || r.off || r.opt || (r.by === "ha" && !st.area));
-      const x = { ...r, id, sel, lock: fixedRate(m, st.model, r), d: o.d ?? r.d, hid, off: hid || (o.off ?? off0), off0, changed: {} };
+      const x = { ...r, id, sel, lock: fixedRate(m, st.model, r), d: o.d ?? (st.spacing && m.spacing ? r.d.replaceAll(m.spacing, st.spacing) : r.d), hid, off: hid || (o.off ?? off0), off0, changed: {} };
       if (x.lock) o.r = undefined;
       if (r.pct) {
         x.rate = o.r ?? r.pct; x.base = r.of ? secs[r.of] || 0 : section; x.amt = rnd(x.base * x.rate / 100);
