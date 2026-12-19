@@ -62,8 +62,8 @@ assert(extra.slice(5).every(x => x === 0));
 const y2 = both[1].years[2].rows, wi = y2.findIndex(r => r.s === "पानी सिंचाई कार्य"); assert(y2[wi + 4].s.startsWith("सुरक्षा एवं अन्य"));
 
 // Spacing typed on the form goes into the row text; amounts follow the plants per hectare only.
-const sp = estimate(N, { ...st, area: 10, fence: 0, ov: {}, spacing: "2×2 मी.", density: 2500 }).years[0].rows;
-assert(sp.some(r => r.d?.startsWith("2×2 मी. अंतराल")) && !sp.some(r => r.d?.includes("3×3 मी.")));
+const sp = estimate(N, { ...st, area: 10, fence: 0, ov: {}, p33: 6000, p22: 10000 }), one = estimate(N, { ...st, area: 10, fence: 0, ov: {}, density: 1600 });
+assert(sp.plants === 16000 && sp.total === one.total && sp.years[0].rows.some(r => r.d?.startsWith("3×3 एवं 2×2 मी. अंतराल")));
 
 // 2c. Choosing a specification gives the sanctioned or printed figure, and rows that depend on it follow.
 const pickRow = (t, label) => { const r = N.campa.years[0][+row(t).slice(2)], i = r.o.findIndex(x => x.t.startsWith(label)); assert(i > 0, label); return { [row(t)]: { o: i } }; };

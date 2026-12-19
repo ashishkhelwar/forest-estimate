@@ -2,9 +2,9 @@ const $ = s => document.querySelector(s), form = $("#form"), F = form.elements;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const inr = n => Math.round(n).toLocaleString("en-IN"), num = (n, d = 3) => n.toLocaleString("en-IN", { maximumFractionDigits: d });
 const KEY = "forest-estimate", SUBDIV = { "रायगढ़": "रायगढ़", "खरसिया": "रायगढ़", "घरघोड़ा": "घरघोड़ा", "तमनार": "घरघोड़ा" };
-const TEXT = ["spacing", "title", "agency", "site", "comp", "comparea", "range", "subdiv", "division"], NUMS = ["area", "total", "density", "fence", "wage", "esc", "fy", "from", "ny"];
+const TEXT = ["title", "agency", "site", "comp", "comparea", "range", "subdiv", "division"], NUMS = ["area", "total", "p33", "p22", "density", "fence", "wage", "esc", "fy", "from", "ny"];
 const thisFY = () => { const d = new Date(); return d.getFullYear() - (d.getMonth() < 3); };
-const defaults = model => { const m = NORMS[model]; return { spacing: m.spacing, density: m.plants, wage: m.wage, esc: m.esc, from: 1, ny: m.years.length, same: m.same, ov: {}, extra: {} }; };
+const defaults = model => { const m = NORMS[model]; return { p33: 0, p22: 0, density: m.plants, wage: m.wage, esc: m.esc, from: 1, ny: m.years.length, same: m.same, ov: {}, extra: {} }; };
 const blank = () => ({ model: "campa", area: 0, total: 0, fence: 0, fy: thisFY(), division: "रायगढ़", ...defaults("campa") });
 
 let st = blank(), est;
@@ -38,6 +38,7 @@ function accept(o) {
 }
 const newRow = (id, labour) => ({ id, c: "", d: "कार्य का विवरण लिखें", q: 1, by: "fix", u: "नग", per: 1, md: labour ? 1 : 0, rs: 0, rl: labour ? "मा.दि./नग" : "₹/नग" });
 
+const twoSp = m => m.base === "हे." && !m.clump && /^[32]×[32] मी\.$/.test(m.spacing || "");   // hectare plantations at 3×3 or 2×2: plants counted per spacing
 const planted = m => m.plants && !m.clump;          // RDF plants nothing, RDBF counts existing bamboo clumps
 const areaName = m => m.parts ? "पौधा तैयारी का लक्ष्य" : m.base !== "हे." ? "सड़क की लंबाई" : planted(m) ? "रोपण रकबा" : "कार्य योग्य रकबा", siteName = m => m.parts ? "रोपणी" : planted(m) ? "रोपण स्थल" : "कूप / परिसर";
 // Last column of the summary: cost per plant, or man-days per hectare where nothing is planted (as in Talika 3).
@@ -47,14 +48,12 @@ const perDp = m => m.parts ? 2 : 0, per1 = n => n.toLocaleString("en-IN", { mini
 
 function fillForm() {
   const m = NORMS[st.model], km = m.base !== "हे.";
-  // Both spacings always offered, plus the norm's own (5×5, 3×2) and any spacing in an older saved file.
-  F.spacing.innerHTML = [...new Set([m.spacing, "3×3 मी.", "2×2 मी.", st.spacing])].filter(Boolean).map(s => `<option>${s}</option>`).join("");
   F.from.innerHTML = F.ny.innerHTML = m.years.map((_, i) => `<option value="${i + 1}">${m.parts ? yearName(m, i) : YEAR_NAMES[i]}</option>`).join("");
   for (const k of [...TEXT, "model", "density", "wage", "esc", "fy", "from", "ny"]) F[k].value = st[k] ?? "";
-  F.area.value = st.area || ""; F.fence.value = st.fence || ""; F.total.value = st.total || ""; F.same.checked = !!st.same;
+  F.area.value = st.area || ""; F.p33.value = st.p33 || ""; F.p22.value = st.p22 || ""; F.fence.value = st.fence || ""; F.total.value = st.total || ""; F.same.checked = !!st.same;
   $("#totalWrap").hidden = !m.tot; $("#sameWrap").hidden = m.same === undefined || !!m.parts; $("#compWrap").hidden = $("#compareaWrap").hidden = !!m.parts;
   $("#areaLabel").textContent = areaName(m) + (m.parts ? " (नग)" : km ? " (कि.मी.)" : " (हे.)");
-  $("#siteLabel").textContent = siteName(m); $("#densWrap").hidden = !m.plants; $("#spaceWrap").hidden = !m.spacing;
+  $("#siteLabel").textContent = siteName(m); const two = twoSp(m); document.querySelectorAll(".twoSp").forEach(e => e.hidden = !two); $("#densWrap").hidden = !m.plants || two;
   $("#densLabel").textContent = `${m.clump ? "भिर्रे" : "पौधे"} प्रति ${m.base}`;
   $("#fenceWrap").hidden = !m.fence; $("#escWrap").hidden = !!m.lim;
 }
@@ -78,8 +77,8 @@ function infoPairs() {
   const wage = ["मजदूरी दर", `₹${num(st.wage, 2)} प्रति दिवस`], fencing = ["फेंसिंग लंबाई", `${inr(fence)} र.मी.${st.fence > 0 ? " (GPS परिधि)" : " (अनुमानित)"}`];
   if (m.parts) return [[areaName(m), `${num(st.area)} नग`], wage, [siteName(m), st.site], ["परिक्षेत्र", st.range], basis, ["", ""]];
   if (!planted(m)) return [[areaName(m), `${num(st.area)} ${m.base}`], comparea, [siteName(m), st.site], wage, ["कक्ष क्रमांक", st.comp], ["परिक्षेत्र", st.range], m.clump ? ["कुल भिर्रे", `${inr(plants)} (${num(st.density)} प्रति ${m.base})`] : est.fenced ? fencing : basis, ...(m.clump || est.fenced ? [basis] : [["", ""]])];
-  return [[areaName(m), `${num(st.area)} ${m.base}`], ["कुल पौधे", `${inr(plants)} (${inr(st.density)} प्रति ${m.base})`],
-    ["रोपण अंतराल", st.spacing || m.spacing], wage,
+  return [[areaName(m), `${num(st.area)} ${m.base}`], ["कुल पौधे", `${inr(plants)} (${inr(Math.round(plants / st.area))} प्रति ${m.base})`],
+    ["रोपण अंतराल", twoSp(m) && (st.p33 || st.p22) ? [st.p33 && `3×3 मी. – ${inr(st.p33)} पौधे`, st.p22 && `2×2 मी. – ${inr(st.p22)} पौधे`].filter(Boolean).join(", ") : m.spacing], wage,
     ["रोपण स्थल", st.site], ["परिक्षेत्र", st.range], ["कक्ष क्रमांक", st.comp], comparea,
     ...(est.fenced ? [fencing, basis] : [basis, ["", ""]])];
 }
@@ -87,7 +86,7 @@ const heads = ["क्र.", "कार्य दर क्र.", "कार्�
 const rangeNames = () => [...new Set([est.years[0].i, est.years.at(-1).i].map(i => yearName(est.m, i).split(" – ")[0].replace(" वर्ष", "")))].join(" से ") + " वर्ष";
 
 function render() {
-  const m = NORMS[st.model], ready = (st.area > 0 || (m.tot && st.total > 0)) && (st.density > 0 || !m.plants) && st.wage > 0;
+  const m = NORMS[st.model], ready = (st.area > 0 || (m.tot && st.total > 0)) && (st.density > 0 || !m.plants || st.p33 > 0 || st.p22 > 0) && st.wage > 0;
   const warn = warnings(m, st), over = warn.some(w => w[2]);
   document.body.classList.toggle("over", over);
   $("#warn").innerHTML = warn.map(([k, t]) => `<p class="${k}">${esc(t)}</p>`).join("");
@@ -159,9 +158,6 @@ form.addEventListener("input", e => {
   else {
     st[k] = v;
     if (k === "range" && SUBDIV[v]) F.subdiv.value = st.subdiv = SUBDIV[v];
-    // A spacing in metres gives the plants per hectare (the norm's own spacing keeps the norm's count); the count can still be typed.
-    const m = NORMS[st.model], ab = k === "spacing" && m.base === "हे." && v.match(/([\d.]+)\s*[×xX*]\s*([\d.]+)/);
-    if (ab && ab[1] * ab[2] > 0) F.density.value = st.density = v.trim() === m.spacing ? m.plants : Math.round(10000 / (ab[1] * ab[2]));
   }
   render();
 });

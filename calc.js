@@ -23,7 +23,9 @@ const totalArea = (m, st) => m.tot && st.total > 0 ? st.total : st.area;
 
 // st: {model, area, total, density, fence (0 = use norms), wage, esc (% per year), from, ny (first and last project year shown), fy (year of the first one shown), same (survey and work in one year), ov: {"year.row": {q, r, d, off}}, extra: {year: [row]}}
 function estimate(norms, st) {
-  const m = norms[st.model], plants = Math.round(st.area * st.density);
+  const m = norms[st.model], two = (st.p33 > 0 || st.p22 > 0) && /^[32]×[32] मी\.$/.test(m.spacing || ""),
+    plants = two ? Math.round((st.p33 || 0) + (st.p22 || 0)) : Math.round(st.area * st.density),   // counts typed per spacing, else per hectare
+    sp = !two ? m.spacing : st.p33 > 0 && st.p22 > 0 ? "3×3 एवं 2×2 मी." : st.p22 > 0 ? "2×2 मी." : "3×3 मी.";
   const fence = st.fence > 0 ? st.fence : normFence(m, totalArea(m, st)), tot = totalArea(m, st);
   const driver = { ha: st.area, tot, plant: plants, fence, fix: 1 };
   const secs = {};      // total of each section, by the place of its heading
@@ -38,7 +40,7 @@ function estimate(norms, st) {
       const id = `${yi}.${r0.extra ? "x" + r0.id : i}`, o = { ...st.ov?.[id] };
       const sel = r0.o ? (r0.f === undefined ? o : st.ov?.[r0.f])?.o || 0 : 0;      // chosen specification
       const r = { ...r0, ...r0.o?.[sel] }, hid = !!r.hid || (r.when !== undefined && (st.ov?.[r.when]?.o || 0) !== r.is), off0 = !!(hid || r.off || r.opt || (r.by === "ha" && !st.area));
-      const x = { ...r, id, sel, lock: fixedRate(m, st.model, r), d: o.d ?? (st.spacing && m.spacing ? r.d.replaceAll(m.spacing, st.spacing) : r.d), hid, off: hid || (o.off ?? off0), off0, changed: {} };
+      const x = { ...r, id, sel, lock: fixedRate(m, st.model, r), d: o.d ?? (two ? r.d.replaceAll(m.spacing, sp) : r.d), hid, off: hid || (o.off ?? off0), off0, changed: {} };
       if (x.lock) o.r = undefined;
       if (r.pct) {
         x.rate = o.r ?? r.pct; x.base = r.of ? secs[r.of] || 0 : section; x.amt = rnd(x.base * x.rate / 100);
