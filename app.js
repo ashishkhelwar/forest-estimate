@@ -19,6 +19,7 @@ function accept(o) {
   }
   const s = { ...blank(), model: o.model, ...defaults(o.model) };
   for (const k of NUMS) if (Number.isFinite(o[k]) && o[k] >= 0) s[k] = o[k];
+  if (!s.area && NORMS[s.model].start) s.area = NORMS[s.model].start;   // nursery target left empty: the usual 1,00,000 plants
   for (const k of TEXT) if (typeof o[k] === "string") s[k] = o[k];
   s.ny = Math.min(Math.max(1, Math.trunc(s.ny)), NORMS[o.model].years.length); s.from = Math.min(Math.max(1, Math.trunc(s.from)), s.ny); if (typeof o.same === "boolean" && s.same !== undefined) s.same = o.same; s.fy = Math.trunc(s.fy);
   for (const [id, v] of Object.entries(o.ov || {})) {
@@ -147,7 +148,7 @@ form.addEventListener("input", e => {
     const edited = Object.keys(st.ov).length || Object.values(st.extra).some(x => x.length);
     if (edited && !confirm("कार्य का प्रकार बदलने पर पंक्तियों में किए गए बदलाव हट जाएँगे। आगे बढ़ें?")) { e.target.value = st.model; return; }
     const sameUnit = NORMS[v].base === NORMS[st.model].base;      // hectares do not carry over to a road length
-    st = { ...st, model: v, ...defaults(v), ...(sameUnit ? {} : { area: 0, total: 0, fence: 0 }) }; fillForm();
+    st = { ...st, model: v, ...defaults(v), ...(sameUnit ? {} : { area: NORMS[v].start || 0, total: 0, fence: 0 }) }; fillForm();
   } else if (k === "same") st.same = e.target.checked;
   else if (NUMS.includes(k)) {
     st[k] = Math.max(0, parseFloat(v) || 0);

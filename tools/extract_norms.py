@@ -468,7 +468,7 @@ def N(code, d, q, u, v, t=0, n=""):    # v: man-days, or ("rs", rupees)
     return {**r, "per": 1, **({"times": t} if t else {}), **({"n": n} if n else {})}
 lump = lambda code, d, rs: R(code, d, 1, "ha", "पौधे", rs / P, "₹/पौधा")
 GUARD = "रोपणी की सुरक्षा – सुरक्षा श्रमिक"
-M["nursery"] = dict(name="मिश्रित पौधा तैयारी – नर्सरी (15×25 से.मी. पॉलीपॉट)", sub="तालिका-15", base="पौधा", plants=0, fence=0, wage=WAGE, esc=0, same=True, lim=1,
+M["nursery"] = dict(name="मिश्रित पौधा तैयारी – नर्सरी (15×25 से.मी. पॉलीपॉट)", sub="तालिका-15", base="पौधा", start=100000, plants=0, fence=0, wage=WAGE, esc=0, same=True, lim=1,
  parts=["प्रथम वर्ष – बेड में पौधा तैयारी", "प्रथम वर्ष – पॉलीपॉट में प्रतिरोपण", "द्वितीय वर्ष – रोपण से पूर्व रखरखाव"], years=[
 [
  lump("LS", "बीज का संग्रहण एवं ग्रेडिंग", 30000),
