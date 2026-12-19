@@ -51,7 +51,15 @@ assert(plain.filter(r => r.opt && !r.hid).length === 5 && plain.filter(r => r.op
 // Borewell, water test and pump make it an irrigated plantation: never in the unirrigated one, even if asked for, and there from the start in the other. Nothing else differs.
 const wet = ["रेसिस्टिविटी", "बोरवेल", "पंप स्थापना"].map(row), both = ["campa", "campai"].map(model => estimate(N, { ...st, model, area: 10, fence: 0, ov: model === "campa" ? Object.fromEntries(wet.map(id => [id, { off: false }])) : {} }));
 assert(both[0].years[0].rows.filter(r => wet.includes(r.id)).every(r => r.hid && r.off && !r.amt)); assert.deepEqual(both[1].years[0].rows.filter(r => wet.includes(r.id)).map(r => r.amt), [6000, 150000, 450000]);
-assert.equal(both[1].years[0].total - both[0].years[0].total, 606000); assert.deepEqual(both[0].years.slice(1).map(y => y.total), both[1].years.slice(1).map(y => y.total));
+assert.equal(both[1].years[0].total - both[0].years[0].total, 606000);
+// Watering and pump upkeep in years 2 to 5 of the irrigated one only, as Talika 8 a year later: 5, 9+10, 6+5, 6+5 waterings of every plant at 1.82 days per 1,000 plants, pump ₹4,000 then ₹3,000/ha.
+const extra = both[1].years.map((y, i) => y.total - both[0].years[i].total), wet2 = i => both[1].years[i].rows.filter(r => r.after !== undefined && r.d && i > 0);
+[[1, [5], 0], [2, [9, 10], 4000], [3, [6, 5], 3000], [4, [6, 5], 3000]].forEach(([i, n, p]) => {
+  const w = wet2(i); assert.deepEqual(w.map(r => r.qty), [...n.map(x => x * 10), ...(p ? [10] : [])]); assert(w.every(r => r.rate === (r.qty === 10 && p ? p : 1.82)));
+  assert(Math.abs(extra[i] - w.reduce((s, r) => s + r.amt, 0) * (1 + .05 * i)) <= 2, "watering year " + (i + 1));   // rates rise 5% a year
+});
+assert(extra.slice(5).every(x => x === 0));
+const y2 = both[1].years[2].rows, wi = y2.findIndex(r => r.s === "पानी सिंचाई कार्य"); assert(y2[wi + 4].s.startsWith("सुरक्षा एवं अन्य"));
 
 // 2c. Choosing a specification gives the sanctioned or printed figure, and rows that depend on it follow.
 const pickRow = (t, label) => { const r = N.campa.years[0][+row(t).slice(2)], i = r.o.findIndex(x => x.t.startsWith(label)); assert(i > 0, label); return { [row(t)]: { o: i } }; };
