@@ -23,10 +23,10 @@ const totalArea = (m, st) => m.tot && st.total > 0 ? st.total : st.area;
 
 // Grid point survey of live stumps and pollards, on the plot design of the National Forest Inventory (FSI field manual, draft 1.1 of 2021): a grid point has
 // four sub-plots and stumps are counted in the 2.8 m circle of each, 98.5 sq m in all. The norms (Talika 2, rate 5.8(i)) survey 0.1 ha at a point, and the division's
-// sanctioned coupes count on that. Either is right as long as it is the area the stumps were really counted on, so the office says which.
+// sanctioned RDF coupes count on that, its ANR coupes on the circles. Either is right as long as it is the area the stumps were really counted on, so the office says which.
 // grid.g holds the girths of each sub-plot as written in survey form 5, grid.n the numbers by class where only the abstract is at hand; girths come first.
 // A line left blank was not surveyed; a point without stumps is entered as 0. The average takes in the points without stumps, so it is multiplied by the whole
-// workable area, not by 60% of it; the 60% of the norms acts through the yearly limit.
+// workable area, not by the 60% (RDF) or 10% (ANR) of the norms; that share acts through the yearly limit.
 const GIRTH = ["21–30", "31–40", "41–50", "51–60", "61–90"], UPTO = [30, 40, 50, 60, 90];
 const PLOTS = [{ t: "2.8 मी. त्रिज्या के 4 सब-प्लॉट (NFI, प्रपत्र-पाँच)", ha: .00985 }, { t: "पूरा सैम्पल प्लॉट (नार्म्स 5.8(i))", ha: .1 }];
 const girths = t => (String(t ?? "").replace(/[०-९]/g, d => d.charCodeAt(0) - 0x966).match(/\d+(\.\d+)?/g) || []).map(Number);

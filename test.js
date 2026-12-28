@@ -200,6 +200,10 @@ const { stumps, PLOTS } = require("./calc.js"), G14 = [[8, 16, 8, 4, 0], [25, 6,
 assert.deepEqual(stumps({ area: 14, grid: { plot: 1, n: G14 } }).all, [1092, 728, 336, 252, 84]);
 const gst = { model: "rdf", area: 14, density: 0, fence: 0, wage: 365, esc: 0, fy: 2026, grid: { plot: 1, n: G14 }, ov: { "1.3": { o: 1 } } }, gr = estimate(N, gst).years[1].rows.filter(r => r.c === "PCCF 3.1.6");
 assert.deepEqual(gr.map(r => [r.qty, r.amt]), [[1092, 9965], [728, 7972], [336, 4906], [252, 4599], [84, 2146]]); assert.equal(stops(gst), 0);
+// ANR coupe of 159.54 ha, 16 grid points with 3 + 2 live stumps. Its own count sheet has 2,991 and 1,994, taking the four circles as 100 sq m in place of 98.5.
+const ast = { model: "anr", area: 159.54, density: 0, fence: 0, wage: 365, esc: 0, fy: 2026, ov: { "0.3": { o: 1 } }, grid: { plot: 0, n: Array.from({ length: 16 }, (_, i) => [+[0, 2, 7].includes(i), 0, +[0, 4].includes(i), 0, 0]) } };
+const live = estimate(N, ast).years[0].rows.filter(r => r.c === "PCCF 3.1.6").map(r => r.qty);
+assert.deepEqual(live, [3037, 0, 2025, 0, 0]); assert(Math.abs(live[0] * .985 - 2991) <= 1 && Math.abs(live[2] * .985 - 1994) <= 1);
 // Survey form 5: four circles of 2.8 m radius, 98.5 sq m in the NFI manual. A blank line is not a surveyed point, a line of zeros is. A number typed in the row wins; the area basis ignores the survey.
 assert.equal((4 * Math.PI * 2.8 ** 2 / 10000).toFixed(5), String(PLOTS[0].ha)); assert.equal(stumps({ area: 10, grid: { plot: 0, n: [[1, null, null, null, null], [null, null, null, null, null], [0, 0, 0, 0, 0]] } }).all[0], Math.round(10 / (2 * PLOTS[0].ha)));
 assert.equal(estimate(N, { ...gst, ov: { "1.3": { o: 1, q: 50 } } }).years[1].rows.find(r => r.id === "1.3").qty, 50);

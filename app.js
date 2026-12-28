@@ -4,8 +4,8 @@ const inr = n => Math.round(n).toLocaleString("en-IN"), num = (n, d = 3) => n.to
 const KEY = "forest-estimate", SUBDIV = { "रायगढ़": "रायगढ़", "खरसिया": "रायगढ़", "घरघोड़ा": "घरघोड़ा", "तमनार": "घरघोड़ा" };
 const TEXT = ["title", "agency", "site", "comp", "comparea", "range", "subdiv", "division"], NUMS = ["area", "total", "p33", "p22", "density", "fence", "wage", "esc", "fy", "from", "ny"];
 const thisFY = () => { const d = new Date(); return d.getFullYear() - (d.getMonth() < 3); };
-// A new RDF estimate takes stump dressing from the count by girth class. The norm (60% of the area) stays the first choice, since the yearly limit is worked out from it.
-const START = { rdf: { "1.3": { o: 1 } } };
+// A new RDF or ANR estimate takes stump dressing from the count by girth class. The norm (60% or 10% of the area) stays the first choice, since the yearly limit is worked out from it.
+const START = { rdf: { "1.3": { o: 1 } }, anr: { "0.3": { o: 1 } } };
 const defaults = model => { const m = NORMS[model]; return { p33: 0, p22: 0, density: m.plants, wage: m.wage, esc: m.esc, from: 1, ny: Math.min(10, m.years.length), same: m.same, grid: { plot: 0, n: [], g: [] }, ov: structuredClone(START[model] || {}), extra: {} }; };
 const blank = () => ({ model: "campa", area: 0, total: 0, fence: 0, fy: thisFY(), division: "रायगढ़", ...defaults("campa") });
 
@@ -139,7 +139,7 @@ function gridHTML(y) {
   return `<table class="yr grid"><caption>ठूंठ एवं पोलार्ड गणना पत्रक (ग्रिड पॉइंट सर्वे)</caption>
     <thead><tr class="pick"><th colspan="11"><label>हर ग्रिड पॉइंट पर ठूंठ कितने क्षेत्र में गिने गए <select id="gplot">${PLOTS.map((p, i) => `<option value="${i}"${i === plot ? " selected" : ""}>${p.t} = ${num(p.ha, 5)} हे.</option>`).join("")}</select></label>
       <span>सर्वे के प्रपत्र-पाँच से हर सब-प्लॉट के जीवित ठूंठ/पोलार्ड (कॉपिस देने वाली प्रजाति) की गोलाई से.मी. में लिखें, जैसे 25, 34, 48। वर्ग, प्रति हेक्टेयर संख्या और राशि अपने आप आएगी। केवल गोशवारा हो तो वर्गवार संख्या सीधे भरें।</span>
-      <span>जिस पॉइंट पर कोई ठूंठ न मिले, वहाँ 0 लिखें; पूरी खाली पंक्ति औसत में नहीं जुड़ती। 450×450 मी. ग्रिड पर ${num(st.area)} हे. में लगभग ${Math.max(1, Math.round(st.area / 20.25))} पॉइंट आते हैं।</span>${c.out ? `<span class="chg">${c.out} गोलाई 21–90 से.मी. से बाहर है; गणना में नहीं ली गई।</span>` : ""}</th></tr>
+      <span>जिस पॉइंट पर कोई ठूंठ न मिले, वहाँ 0 लिखें; पूरी खाली पंक्ति औसत में नहीं जुड़ती। नार्म्स में 100 हे. पर 10 ग्रिड पॉइंट हैं, यानी ${num(st.area)} हे. में ${Math.ceil(st.area / 10)}।</span>${c.out ? `<span class="chg">${c.out} गोलाई 21–90 से.मी. से बाहर है; गणना में नहीं ली गई।</span>` : ""}</th></tr>
     <tr><th rowspan="2">ग्रिड पॉइंट</th><th colspan="4">ठूंठों की गोलाई (से.मी.)</th><th colspan="5">गोलाई वर्ग अनुसार संख्या</th><th rowspan="2">योग</th></tr><tr>${[1, 2, 3, 4].map(k => `<th>सब-प्लॉट ${k}</th>`).join("")}${GIRTH.map(t => `<th>${t}</th>`).join("")}</tr></thead><tbody>
     ${Array.from({ length: Math.max(10, c.rows.length + 1) }, point).join("")}
     ${line(`योग (${c.plots} ग्रिड पॉइंट × ${num(ha * 10000, 1)} वर्ग मी. = ${num(c.ha, 5)} हे.)`, c.sum, 0)}${line("प्रति हेक्टेयर ठूंठ (योग ÷ सर्वे क्षेत्र)", c.per, 2)}${line(`कूप में कुल ठूंठ (प्रति हेक्टेयर × ${num(st.area)} हे.)`, c.all, 0, "sum tot")}</tbody></table>`;
