@@ -21,14 +21,27 @@ function normFence(m, ha) {
 // Area that is surveyed and fenced; can be larger than the area treated (which can even be nil).
 const totalArea = (m, st) => m.tot && st.total > 0 ? st.total : st.area;
 
-// Grid point survey of live stumps and pollards. Each grid point has four sub-plots, stumps are counted in the 2.8 m circle of each (survey form 5);
-// earlier estimates of the division count one sample plot of 0.10 ha. A line left blank was not surveyed; a point without stumps is entered as 0.
-const GIRTH = ["21–30", "31–40", "41–50", "51–60", "61–90"];
-const PLOTS = [{ t: "2.8 मी. त्रिज्या के 4 सब-प्लॉट (प्रपत्र-पाँच)", ha: 4 * Math.PI * 2.8 ** 2 / 10000 }, { t: "एक सैम्पल प्लॉट (पहले के प्राक्कलनों जैसा)", ha: .1 }];
+// Grid point survey of live stumps and pollards, on the plot design of the National Forest Inventory (FSI field manual, draft 1.1 of 2021): a grid point has
+// four sub-plots and stumps are counted in the 2.8 m circle of each, 98.5 sq m in all. The norms (Talika 2, rate 5.8(i)) survey 0.1 ha at a point, and the division's
+// sanctioned coupes count on that. Either is right as long as it is the area the stumps were really counted on, so the office says which.
+// grid.g holds the girths of each sub-plot as written in survey form 5, grid.n the numbers by class where only the abstract is at hand; girths come first.
+// A line left blank was not surveyed; a point without stumps is entered as 0. The average takes in the points without stumps, so it is multiplied by the whole
+// workable area, not by 60% of it; the 60% of the norms acts through the yearly limit.
+const GIRTH = ["21–30", "31–40", "41–50", "51–60", "61–90"], UPTO = [30, 40, 50, 60, 90];
+const PLOTS = [{ t: "2.8 मी. त्रिज्या के 4 सब-प्लॉट (NFI, प्रपत्र-पाँच)", ha: .00985 }, { t: "पूरा सैम्पल प्लॉट (नार्म्स 5.8(i))", ha: .1 }];
+const girths = t => (String(t ?? "").replace(/[०-९]/g, d => d.charCodeAt(0) - 0x966).match(/\d+(\.\d+)?/g) || []).map(Number);
 function stumps(st) {
-  const { plot = 0, n = [] } = st.grid || {}, done = n.filter(r => r?.some(v => v != null)), ha = done.length * PLOTS[plot].ha;
-  const sum = GIRTH.map((_, i) => done.reduce((a, r) => a + (r[i] || 0), 0)), per = sum.map(v => ha ? v / ha : 0);
-  return { plots: done.length, ha, sum, per, all: per.map(v => Math.round(v * st.area)) };
+  const { plot = 0, n = [], g = [] } = st.grid || {}; let out = 0;      // out: girths outside 21-90 cm, not dressed under this rate
+  const rows = Array.from({ length: Math.max(n.length, g.length) }, (_, i) => {
+    const all = (g[i] || []).flatMap(girths);
+    if (!all.length) return n[i]?.some(v => v != null) ? n[i].map(v => v || 0) : null;
+    const c = GIRTH.map(() => 0);
+    for (const v of all) if (v > 20 && v <= 90) c[UPTO.findIndex(u => v <= u)]++; else if (v) out++;
+    return c;
+  });
+  const done = rows.filter(Boolean), ha = done.length * PLOTS[plot].ha;
+  const sum = GIRTH.map((_, i) => done.reduce((a, r) => a + r[i], 0)), per = sum.map(v => ha ? v / ha : 0);
+  return { rows, out, plots: done.length, ha, sum, per, all: per.map(v => Math.round(v * st.area)) };
 }
 
 // st: {model, area, total, density, fence (0 = use norms), wage, esc (% per year), from, ny (first and last project year shown), fy (year of the first one shown), same (survey and work in one year), ov: {"year.row": {q, r, d, off}}, extra: {year: [row]}}
@@ -121,6 +134,8 @@ function warnings(m, st) {
   }
   const girth = st.wage > 0 ? estimate({ [st.model]: m }, st).years.flatMap(y => y.rows).filter(r => r.c === "PCCF 3.1.6" && !r.off) : [];
   if (girth.length && !stumps(st).plots && girth.every(r => !r.qty)) w.push(["stop", "ठूंठ ड्रेसिंग की राशि अभी शून्य है। ग्रिड पॉइंट सर्वे की ठूंठ गणना भरें, या क्षेत्रफल वाला विकल्प चुनें।"]);
+  const dense = girth.length ? stumps(st).per.reduce((a, v) => a + v, 0) : 0;      // 9.75 man-days/ha at the lowest rate, 2.5 per hundred, is 390 stumps
+  if (dense > 390) w.push(["stop", `सर्वे से ${rnd(dense).toLocaleString("en-IN")} ठूंठ प्रति हे. आ रहे हैं; नार्म्स की 9.75 मा.दि./हे. दर में अधिकतम 390 आते हैं। हर ग्रिड पॉइंट पर गिना गया क्षेत्र सही चुना है या नहीं, जाँचें।`]);
   if (m.lim && st.wage > 0) {
     const norms = { [st.model]: m }, lim = limits(norms, st), n = x => "₹" + rnd(x).toLocaleString("en-IN");
     estimate(norms, st).years.forEach((y, k) => [["main", m.fsec?.startsWith(y.i + ".") ? "वानिकी कार्य" : "व्यय"], ["fen", "फेंसिंग"]].forEach(([key, t]) => {

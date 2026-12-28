@@ -200,11 +200,19 @@ const { stumps, PLOTS } = require("./calc.js"), G14 = [[8, 16, 8, 4, 0], [25, 6,
 assert.deepEqual(stumps({ area: 14, grid: { plot: 1, n: G14 } }).all, [1092, 728, 336, 252, 84]);
 const gst = { model: "rdf", area: 14, density: 0, fence: 0, wage: 365, esc: 0, fy: 2026, grid: { plot: 1, n: G14 }, ov: { "1.3": { o: 1 } } }, gr = estimate(N, gst).years[1].rows.filter(r => r.c === "PCCF 3.1.6");
 assert.deepEqual(gr.map(r => [r.qty, r.amt]), [[1092, 9965], [728, 7972], [336, 4906], [252, 4599], [84, 2146]]); assert.equal(stops(gst), 0);
-// Survey form 5: four circles of 2.8 m radius. A blank line is not a surveyed point, a line of zeros is. A number typed in the row wins; the area basis ignores the survey.
-assert.equal(+PLOTS[0].ha.toFixed(5), .00985); assert.equal(stumps({ area: 10, grid: { plot: 0, n: [[1, null, null, null, null], [null, null, null, null, null], [0, 0, 0, 0, 0]] } }).all[0], Math.round(10 / (2 * PLOTS[0].ha)));
+// Survey form 5: four circles of 2.8 m radius, 98.5 sq m in the NFI manual. A blank line is not a surveyed point, a line of zeros is. A number typed in the row wins; the area basis ignores the survey.
+assert.equal((4 * Math.PI * 2.8 ** 2 / 10000).toFixed(5), String(PLOTS[0].ha)); assert.equal(stumps({ area: 10, grid: { plot: 0, n: [[1, null, null, null, null], [null, null, null, null, null], [0, 0, 0, 0, 0]] } }).all[0], Math.round(10 / (2 * PLOTS[0].ha)));
 assert.equal(estimate(N, { ...gst, ov: { "1.3": { o: 1, q: 50 } } }).years[1].rows.find(r => r.id === "1.3").qty, 50);
 assert.equal(estimate(N, { ...gst, ov: {} }).total, estimate(N, { ...gst, grid: undefined, ov: {} }).total);
 
+// Girths written per sub-plot sort themselves into classes, Hindi digits too; 20 cm and below and above 90 cm are left out and told. They come before typed numbers.
+const byGirth = stumps({ area: 50, grid: { plot: 0, g: [["25, 34 48", "", "३०", "61/90"], ["0", "", "", ""], ["", "", "", ""], ["20 95 51", "", "", ""]], n: [[9, 9, 9, 9, 9], [], [], [], [1, 0, 0, 0, 0]] } });
+assert.deepEqual([byGirth.rows, byGirth.out, byGirth.plots], [[[2, 1, 1, 0, 2], [0, 0, 0, 0, 0], null, [0, 0, 0, 1, 0], [1, 0, 0, 0, 0]], 2, 4]);
+assert.equal(byGirth.all[0], Math.round(3 / (4 * 98.5) * 10000 * 50));
+// The same forest, 178 stumps per hectare, gives the same estimate from either plot; the wrong plot for the count is told.
+const thick = grid => warnings(N.rdf, { ...gst, fence: 1000, grid }).filter(w => w[1].startsWith("सर्वे से")).length;
+assert.deepEqual([thick(gst.grid), thick({ plot: 0, n: G14 })], [0, 1]);
+assert(Math.abs(stumps({ area: 14, grid: { plot: 0, n: [[178 * .00985, 0, 0, 0, 0]] } }).all[0] - stumps({ area: 14, grid: { plot: 1, n: [[17.8, 0, 0, 0, 0]] } }).all[0]) <= 1);
 // Count by girth class chosen but nothing counted yet: said, not blocked. A survey that found no stumps is an answer.
 const told = grid => warnings(N.rdf, { ...gst, fence: 1000, grid }).filter(w => w[1].startsWith("ठूंठ ड्रेसिंग")).length;
 assert.deepEqual([told({ plot: 0, n: [] }), told({ plot: 0, n: [[0, 0, 0, 0, 0]] }), told(gst.grid)], [1, 0, 0]); assert.equal(stops({ ...gst, grid: { plot: 0, n: [] } }), 0);
