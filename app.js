@@ -4,7 +4,9 @@ const inr = n => Math.round(n).toLocaleString("en-IN"), num = (n, d = 3) => n.to
 const KEY = "forest-estimate", SUBDIV = { "रायगढ़": "रायगढ़", "खरसिया": "रायगढ़", "घरघोड़ा": "घरघोड़ा", "तमनार": "घरघोड़ा" };
 const TEXT = ["title", "agency", "site", "comp", "comparea", "range", "subdiv", "division"], NUMS = ["area", "total", "p33", "p22", "density", "fence", "wage", "esc", "fy", "from", "ny"];
 const thisFY = () => { const d = new Date(); return d.getFullYear() - (d.getMonth() < 3); };
-const defaults = model => { const m = NORMS[model]; return { p33: 0, p22: 0, density: m.plants, wage: m.wage, esc: m.esc, from: 1, ny: Math.min(10, m.years.length), same: m.same, grid: { plot: 0, n: [] }, ov: {}, extra: {} }; };
+// A new RDF estimate takes stump dressing from the count by girth class. The norm (60% of the area) stays the first choice, since the yearly limit is worked out from it.
+const START = { rdf: { "1.3": { o: 1 } } };
+const defaults = model => { const m = NORMS[model]; return { p33: 0, p22: 0, density: m.plants, wage: m.wage, esc: m.esc, from: 1, ny: Math.min(10, m.years.length), same: m.same, grid: { plot: 0, n: [] }, ov: structuredClone(START[model] || {}), extra: {} }; };
 const blank = () => ({ model: "campa", area: 0, total: 0, fence: 0, fy: thisFY(), division: "रायगढ़", ...defaults("campa") });
 
 let st = blank(), est;
@@ -17,7 +19,7 @@ function accept(o) {
     const water = NORMS.campa.years[0].flatMap((r, i) => r.hid ? ["0." + i] : []), has = id => o.ov?.[id]?.off === false;
     if (water.some(has)) o = { ...o, model: "campai", ov: { ...o.ov, ...Object.fromEntries(water.filter(id => !has(id)).map(id => [id, { off: true }])) } };
   }
-  const s = { ...blank(), model: o.model, ...defaults(o.model) };
+  const s = { ...blank(), model: o.model, ...defaults(o.model), ov: {} };   // a file says itself what was chosen
   for (const k of NUMS) if (Number.isFinite(o[k]) && o[k] >= 0) s[k] = o[k];
   if (!s.area && NORMS[s.model].start) s.area = NORMS[s.model].start;   // nursery target left empty: the usual 1,00,000 plants
   for (const k of TEXT) if (typeof o[k] === "string") s[k] = o[k];
@@ -63,7 +65,7 @@ function rowHTML(r) {
   if (r.hid) return "";
   if (r.s !== undefined) return `<tr class="sec${r.off ? " off" : ""}"><td></td><td></td><td colspan="7">${esc(r.s)}</td><td class="act"></td></tr>`;
   const inp = (k, v) => `<input id="${k}${r.id}" data-id="${r.id}" data-k="${k}" type="number" min="0" step="any" value="${+v.toFixed(4)}" class="${r.changed[k] ? "chg" : ""}" aria-label="${k === "q" ? "मात्रा" : "दर"}, ${esc(r.d.slice(0, 40))}">`;
-  const pick = r.o && r.f === undefined ? `<select class="spec${r.sel ? " chg" : ""}" id="o${r.id}" data-o="${r.id}" aria-label="विनिर्देश चुनें: ${esc(r.d.slice(0, 40))}">${r.o.map((x, i) => `<option value="${i}"${i === r.sel ? " selected" : ""}>${esc(x.t)}</option>`).join("")}</select>` : "";
+  const pick = r.o && r.f === undefined ? `<select class="spec${r.sel !== (START[st.model]?.[r.id]?.o || 0) ? " chg" : ""}" id="o${r.id}" data-o="${r.id}" aria-label="विनिर्देश चुनें: ${esc(r.d.slice(0, 40))}">${r.o.map((x, i) => `<option value="${i}"${i === r.sel ? " selected" : ""}>${esc(x.t)}</option>`).join("")}</select>` : "";
   const act = r.off ? (r.opt ? "जोड़ें" : "वापस जोड़ें") : "हटाएँ";
   const off = `<button type="button" data-off="${r.id}" title="${act}" aria-label="${act}: ${esc(r.d.slice(0, 40))}">${r.off ? (r.opt ? "+" : "↺") : "✕"}</button>`;
   return `<tr class="${r.off ? "off" : ""}${r.opt ? " opt" : ""}"><td class="n">${r.no ?? ""}</td><td class="code">${esc(r.c)}</td>
@@ -165,7 +167,7 @@ form.addEventListener("submit", e => e.preventDefault());
 form.addEventListener("input", e => {
   const k = e.target.name, v = e.target.value;
   if (k === "model") {
-    const edited = Object.keys(st.ov).length || Object.values(st.extra).some(x => x.length) || st.grid.n.length;
+    const edited = JSON.stringify(st.ov) !== JSON.stringify(START[st.model] || {}) || Object.values(st.extra).some(x => x.length) || st.grid.n.length;
     if (edited && !confirm("कार्य का प्रकार बदलने पर पंक्तियों में किए गए बदलाव हट जाएँगे। आगे बढ़ें?")) { e.target.value = st.model; return; }
     const sameUnit = NORMS[v].base === NORMS[st.model].base;      // hectares do not carry over to a road length
     st = { ...st, model: v, ...defaults(v), ...(sameUnit ? {} : { area: NORMS[v].start || 0, total: 0, fence: 0 }) }; fillForm();

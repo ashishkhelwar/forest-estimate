@@ -205,6 +205,10 @@ assert.equal(+PLOTS[0].ha.toFixed(5), .00985); assert.equal(stumps({ area: 10, g
 assert.equal(estimate(N, { ...gst, ov: { "1.3": { o: 1, q: 50 } } }).years[1].rows.find(r => r.id === "1.3").qty, 50);
 assert.equal(estimate(N, { ...gst, ov: {} }).total, estimate(N, { ...gst, grid: undefined, ov: {} }).total);
 
+// Count by girth class chosen but nothing counted yet: said, not blocked. A survey that found no stumps is an answer.
+const told = grid => warnings(N.rdf, { ...gst, fence: 1000, grid }).filter(w => w[1].startsWith("ठूंठ ड्रेसिंग")).length;
+assert.deepEqual([told({ plot: 0, n: [] }), told({ plot: 0, n: [[0, 0, 0, 0, 0]] }), told(gst.grid)], [1, 0, 0]); assert.equal(stops({ ...gst, grid: { plot: 0, n: [] } }), 0);
+
 // 3. Sample: 440 rm needs 161 poles; percentages apply to the fencing section only.
 const s = estimate(N, { ...st, area: 1.4, fence: 440, ov: {} }).years[0].rows;
 assert.equal(s.find(r => r.d?.includes("पोल क्रय")).qty, 161);

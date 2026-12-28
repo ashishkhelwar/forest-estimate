@@ -119,6 +119,8 @@ function warnings(m, st) {
     if (m.plants && st.fence > 0 && st.fence < min) w.push(["stop", `${st.area} हे. को घेरने के लिए कम से कम ${min.toLocaleString("en-IN")} र.मी. फेंसिंग चाहिए। भरी गई लंबाई ${st.fence.toLocaleString("en-IN")} र.मी. जाँचें।`]);
     if (!(st.fence > 0)) w.push(["note", st.area < 5 && m.perim ? "फेंसिंग लंबाई वर्गाकार क्षेत्र मानकर ली गई है। GPS परिधि भरें।" : "फेंसिंग लंबाई नार्म्स के औसत से ली गई है। GPS परिधि भरें।"]);
   }
+  const girth = st.wage > 0 ? estimate({ [st.model]: m }, st).years.flatMap(y => y.rows).filter(r => r.c === "PCCF 3.1.6" && !r.off) : [];
+  if (girth.length && !stumps(st).plots && girth.every(r => !r.qty)) w.push(["stop", "ठूंठ ड्रेसिंग की राशि अभी शून्य है। ग्रिड पॉइंट सर्वे की ठूंठ गणना भरें, या क्षेत्रफल वाला विकल्प चुनें।"]);
   if (m.lim && st.wage > 0) {
     const norms = { [st.model]: m }, lim = limits(norms, st), n = x => "₹" + rnd(x).toLocaleString("en-IN");
     estimate(norms, st).years.forEach((y, k) => [["main", m.fsec?.startsWith(y.i + ".") ? "वानिकी कार्य" : "व्यय"], ["fen", "फेंसिंग"]].forEach(([key, t]) => {
