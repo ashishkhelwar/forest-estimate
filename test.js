@@ -187,13 +187,23 @@ assert.equal(estimate(N, { ...nur(50000, 365), from: 2, ny: 2 }).years[0].fy, "2
 // Soil-moisture work of RDF, RDBF, ANR and CAMPA can list structures as PWC does: same rows, rates and amounts, under the choice, and gone when it is undone.
 const pq = [200, 12, 30, 400], pwo = { [pw(1, "भू-जल संरक्षण कार्य (")]: { o: 1, q: pq[0] }, "1.2": { q: pq[1] }, "1.3": { q: pq[2] }, "1.4": { q: pq[3] }, "1.7": { off: false, q: 1 } }, asPwc = pwc(300, pwo).years[1].rows.slice(1, 9);
 for (const k of ["campa", "campai", "rdf", "anr", "rdbf"]) {
-  const y = N[k].years.findIndex(rows => rows.some(r => r.when)), rows = N[k].years[y], list = rows.flatMap((r, i) => r.when ? [i] : []), [my, mi] = rows[list[0]].when.split("."), main = `${my}.${mi}`, is = rows[list[0]].is;
+  const part = r => r.when && r.c !== "PCCF 3.1.6", y = N[k].years.findIndex(rows => rows.some(part)), rows = N[k].years[y], list = rows.flatMap((r, i) => part(r) ? [i] : []), [my, mi] = rows[list[0]].when.split("."), main = `${my}.${mi}`, is = rows[list[0]].is;
   assert.equal(+my, y); assert.deepEqual(list, [...Array(7)].map((_, i) => rows.length - 7 + i));
   const ov = { [main]: { o: is, q: pq[0], off: false } }; [1, 2, 3].forEach(i => ov[`${y}.${list[i - 1]}`] = { q: pq[i] }); ov[`${y}.${list[5]}`] = { off: false, q: 1 };
   const base = { model: k, area: 300, density: N[k].plants, fence: 0, wage: 365, esc: 0, fy: 2026 }, shown = estimate(N, { ...base, ov }).years[y].rows, at = shown.findIndex(r => r.id === main);
   assert.deepEqual(shown.slice(at, at + 8).map(r => [r.d, r.rate, r.amt]), asPwc.map(r => [r.d, r.rate, r.amt]), k);
-  assert(estimate(N, { ...base, ov: { ...ov, [main]: {} } }).years[y].rows.filter(r => r.when).every(r => r.hid && r.off && !r.amt));
+  assert(estimate(N, { ...base, ov: { ...ov, [main]: {} } }).years[y].rows.filter(part).every(r => r.hid && r.off && !r.amt));
 }
+
+// Grid point survey: a coupe of 14 ha with five sample plots of 0.10 ha gives the stump numbers and amounts of its own count sheet.
+const { stumps, PLOTS } = require("./calc.js"), G14 = [[8, 16, 8, 4, 0], [25, 6, 4, 5, 3], [6, 4, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
+assert.deepEqual(stumps({ area: 14, grid: { plot: 1, n: G14 } }).all, [1092, 728, 336, 252, 84]);
+const gst = { model: "rdf", area: 14, density: 0, fence: 0, wage: 365, esc: 0, fy: 2026, grid: { plot: 1, n: G14 }, ov: { "1.3": { o: 1 } } }, gr = estimate(N, gst).years[1].rows.filter(r => r.c === "PCCF 3.1.6");
+assert.deepEqual(gr.map(r => [r.qty, r.amt]), [[1092, 9965], [728, 7972], [336, 4906], [252, 4599], [84, 2146]]); assert.equal(stops(gst), 0);
+// Survey form 5: four circles of 2.8 m radius. A blank line is not a surveyed point, a line of zeros is. A number typed in the row wins; the area basis ignores the survey.
+assert.equal(+PLOTS[0].ha.toFixed(5), .00985); assert.equal(stumps({ area: 10, grid: { plot: 0, n: [[1, null, null, null, null], [null, null, null, null, null], [0, 0, 0, 0, 0]] } }).all[0], Math.round(10 / (2 * PLOTS[0].ha)));
+assert.equal(estimate(N, { ...gst, ov: { "1.3": { o: 1, q: 50 } } }).years[1].rows.find(r => r.id === "1.3").qty, 50);
+assert.equal(estimate(N, { ...gst, ov: {} }).total, estimate(N, { ...gst, grid: undefined, ov: {} }).total);
 
 // 3. Sample: 440 rm needs 161 poles; percentages apply to the fencing section only.
 const s = estimate(N, { ...st, area: 1.4, fence: 440, ov: {} }).years[0].rows;

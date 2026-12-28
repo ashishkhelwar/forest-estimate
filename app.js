@@ -4,7 +4,7 @@ const inr = n => Math.round(n).toLocaleString("en-IN"), num = (n, d = 3) => n.to
 const KEY = "forest-estimate", SUBDIV = { "रायगढ़": "रायगढ़", "खरसिया": "रायगढ़", "घरघोड़ा": "घरघोड़ा", "तमनार": "घरघोड़ा" };
 const TEXT = ["title", "agency", "site", "comp", "comparea", "range", "subdiv", "division"], NUMS = ["area", "total", "p33", "p22", "density", "fence", "wage", "esc", "fy", "from", "ny"];
 const thisFY = () => { const d = new Date(); return d.getFullYear() - (d.getMonth() < 3); };
-const defaults = model => { const m = NORMS[model]; return { p33: 0, p22: 0, density: m.plants, wage: m.wage, esc: m.esc, from: 1, ny: Math.min(10, m.years.length), same: m.same, ov: {}, extra: {} }; };
+const defaults = model => { const m = NORMS[model]; return { p33: 0, p22: 0, density: m.plants, wage: m.wage, esc: m.esc, from: 1, ny: Math.min(10, m.years.length), same: m.same, grid: { plot: 0, n: [] }, ov: {}, extra: {} }; };
 const blank = () => ({ model: "campa", area: 0, total: 0, fence: 0, fy: thisFY(), division: "रायगढ़", ...defaults("campa") });
 
 let st = blank(), est;
@@ -22,6 +22,7 @@ function accept(o) {
   if (!s.area && NORMS[s.model].start) s.area = NORMS[s.model].start;   // nursery target left empty: the usual 1,00,000 plants
   for (const k of TEXT) if (typeof o[k] === "string") s[k] = o[k];
   s.ny = Math.min(Math.max(1, Math.trunc(s.ny)), NORMS[o.model].years.length); s.from = Math.min(Math.max(1, Math.trunc(s.from)), s.ny); if (typeof o.same === "boolean" && s.same !== undefined) s.same = o.same; s.fy = Math.trunc(s.fy);
+  if (Array.isArray(o.grid?.n)) s.grid = { plot: o.grid.plot === 1 ? 1 : 0, n: o.grid.n.slice(0, 500).map(r => GIRTH.map((_, i) => Number.isFinite(r?.[i]) && r[i] >= 0 ? r[i] : null)) };
   for (const [id, v] of Object.entries(o.ov || {})) {
     if (!/^\d+\.x?\d+$/.test(id) || !v) continue;
     const w = {};
@@ -110,7 +111,7 @@ function render() {
     h += `<table class="yr" id="y${i}"><caption>${y.name} (${y.fy})</caption><thead><tr>${heads.map(t => `<th scope="col">${t}</th>`).join("")}<th class="act"></th></tr></thead><tbody>${y.rows.map(rowHTML).join("")}
       <tr class="sum"><td colspan="7">कार्य योग</td><td class="n">${num(y.days, 2)}</td><td class="n">${inr(y.sum)}</td><td class="act"></td></tr>
       ${y.pct ? `<tr class="esc"><td colspan="7">सामग्री/मजदूरी दरों में आकस्मिक वृद्धि ${num(y.pct)}%</td><td></td><td class="n">${inr(y.escAmt)}</td><td class="act"></td></tr>` : ""}
-      <tr class="sum tot"><td colspan="7">${y.name} का कुल व्यय</td><td></td><td class="n">${inr(y.total)}</td><td class="act"></td></tr></tbody></table>${limitHTML(y, lim[k])}
+      <tr class="sum tot"><td colspan="7">${y.name} का कुल व्यय</td><td></td><td class="n">${inr(y.total)}</td><td class="act"></td></tr></tbody></table>${gridHTML(y)}${limitHTML(y, lim[k])}
       <div class="add"><button type="button" data-add="${i}" data-md="0">सामग्री की पंक्ति जोड़ें</button><button type="button" data-add="${i}" data-md="1">मजदूरी की पंक्ति जोड़ें</button></div>`;
   });
   h += `<table class="yr gosh"><caption>वर्षवार व्यय का गोशवारा</caption><thead><tr><th>क्र.</th><th>वर्ष</th><th>राशि (₹)</th><th>प्रति ${m.base} (₹)</th><th>${unitName(m)}</th></tr></thead><tbody>
@@ -120,6 +121,24 @@ function render() {
   $("#sheet").innerHTML = h;
 }
 const abstract = () => est.years.flatMap(y => y.lines.map(l => ({ ...l, y, name: `${y.name} (${y.fy})${l.t ? " – " + l.t : ""}` })));
+
+// Count sheet of the grid point survey, under the year whose stump dressing is taken by girth class. Blank lines are not printed.
+const byGrid = y => y.rows.some(r => r.c === "PCCF 3.1.6" && !r.off), add = a => a.reduce((x, v) => x + (v || 0), 0);
+function gridHTML(y) {
+  if (!byGrid(y)) return "";
+  const c = stumps(st), { plot, n } = st.grid, ha = PLOTS[plot].ha;
+  const line = (t, a, d, cls = "sum") => `<tr class="${cls}"><td colspan="2">${t}</td>${a.map(v => `<td class="n">${num(v, d)}</td>`).join("")}<td class="n">${num(add(a), d)}</td></tr>`;
+  const point = (_, i) => {
+    const r = n[i] || [], on = r.some(v => v != null);
+    return `<tr class="${on ? "" : "blank"}"><td class="n">${i + 1}</td><td class="n">${on ? num(ha, 5) : ""}</td>${GIRTH.map((g, j) => `<td class="n"><input id="g${i}.${j}" data-g="${i}.${j}" type="number" min="0" step="1" inputmode="numeric" value="${r[j] ?? ""}" aria-label="ग्रिड पॉइंट ${i + 1}, गोलाई ${g} से.मी."></td>`).join("")}<td class="n">${on ? num(add(r)) : ""}</td></tr>`;
+  };
+  return `<table class="yr grid"><caption>ठूंठ एवं पोलार्ड गणना पत्रक (ग्रिड पॉइंट सर्वे)</caption>
+    <thead><tr class="pick"><th colspan="8"><label>हर ग्रिड पॉइंट पर गिना गया क्षेत्र <select id="gplot">${PLOTS.map((p, i) => `<option value="${i}"${i === plot ? " selected" : ""}>${p.t} = ${num(p.ha, 5)} हे.</option>`).join("")}</select></label>
+      <span>केवल जीवित, कॉपिस देने वाली प्रजाति के ठूंठ/पोलार्ड गिनें। जिस पॉइंट पर ठूंठ न मिले, वहाँ 0 भरें; खाली पंक्ति औसत में नहीं जुड़ती।</span></th></tr>
+    <tr><th rowspan="2">ग्रिड पॉइंट</th><th rowspan="2">रकबा (हे.)</th><th colspan="5">गोलाई वर्ग (से.मी.)</th><th rowspan="2">योग</th></tr><tr>${GIRTH.map(g => `<th>${g}</th>`).join("")}</tr></thead><tbody>
+    ${Array.from({ length: Math.max(10, n.length + 1) }, point).join("")}
+    ${line(`योग (${c.plots} ग्रिड पॉइंट, ${num(c.ha, 5)} हे.)`, c.sum, 0)}${line("प्रति हेक्टेयर ठूंठ", c.per, 2)}${line(`कूप में कुल ठूंठ (${num(st.area)} हे.)`, c.all, 0, "sum tot")}</tbody></table>`;
+}
 
 // The fixed budget of a year and what is left of it, with a button that moves the difference into or out of contingencies. Screen only.
 const contingency = y => y.rows.findLast(r => r.d?.startsWith("अन्य आकस्मिक") && !r.off && !r.extra);
@@ -136,7 +155,7 @@ const signs = () => [["वन परिक्षेत्र अधिकार�
 
 // Redraw after the browser has moved focus, then put focus back on the same cell.
 function redraw() {
-  setTimeout(() => { const id = document.activeElement?.id; render(); if (id && /^[qro]\d/.test(id)) { const e = document.getElementById(id); e?.focus({ preventScroll: true }); e?.select?.(); } });
+  setTimeout(() => { const id = document.activeElement?.id; render(); if (id && /^[qrog]\d/.test(id)) { const e = document.getElementById(id); e?.focus({ preventScroll: true }); e?.select?.(); } });
 }
 
 F.model.innerHTML = Object.entries(NORMS).map(([k, m]) => `<option value="${k}">${m.name} (${m.sub})</option>`).join("");
@@ -146,7 +165,7 @@ form.addEventListener("submit", e => e.preventDefault());
 form.addEventListener("input", e => {
   const k = e.target.name, v = e.target.value;
   if (k === "model") {
-    const edited = Object.keys(st.ov).length || Object.values(st.extra).some(x => x.length);
+    const edited = Object.keys(st.ov).length || Object.values(st.extra).some(x => x.length) || st.grid.n.length;
     if (edited && !confirm("कार्य का प्रकार बदलने पर पंक्तियों में किए गए बदलाव हट जाएँगे। आगे बढ़ें?")) { e.target.value = st.model; return; }
     const sameUnit = NORMS[v].base === NORMS[st.model].base;      // hectares do not carry over to a road length
     st = { ...st, model: v, ...defaults(v), ...(sameUnit ? {} : { area: NORMS[v].start || 0, total: 0, fence: 0 }) }; fillForm();
@@ -164,7 +183,17 @@ form.addEventListener("input", e => {
 
 const set = (id, patch) => { st.ov[id] = { ...st.ov[id], ...patch }; for (const k in st.ov[id]) if (st.ov[id][k] === undefined) delete st.ov[id][k]; if (!Object.keys(st.ov[id]).length) delete st.ov[id]; };
 $("#sheet").addEventListener("change", e => {
-  const { id, k, o } = e.target.dataset;
+  const { id, k, o, g } = e.target.dataset;
+  if (g || e.target.id === "gplot") {             // the survey replaces stump numbers typed by hand
+    if (g) {
+      const [i, j] = g.split(".").map(Number), v = parseFloat(e.target.value), n = st.grid.n;
+      while (n.length <= i) n.push(GIRTH.map(() => null));
+      n[i][j] = v >= 0 ? v : null;
+      while (n.length && n.at(-1).every(x => x == null)) n.pop();
+    } else st.grid.plot = +e.target.value;
+    est.years.forEach(y => y.rows.forEach(r => { if (r.c === "PCCF 3.1.6") set(r.id, { q: undefined }); }));
+    return redraw();
+  }
   if (o) {                                        // a new specification brings its own quantity, rate and text, also on rows that depend on it
     const clear = { q: undefined, r: undefined, d: undefined };
     set(o, { ...clear, o: +e.target.value || undefined });
@@ -287,6 +316,19 @@ function buildWorkbook(X) {
   put([], { plain: 1 }); ws.getRow(r).height = 50;
   const S = signs(), sg = { plain: 1, merge: [[1, 3], [4, 6], [7, 9]], align: { 1: "center", 4: "center", 7: "center" } };
   put([S[0][0], , , S[1][0], , , S[2][0]], { ...sg, bold: 1 }); put([S[0][1], , , S[1][1], , , S[2][1]], sg);
+  if (est.years.some(byGrid) && stumps(st).plots) {      // the count sheet, with its own formulas
+    const gs = wb.addWorksheet("ठूंठ गणना", { pageSetup: { paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } }), c = stumps(st), { t, ha } = PLOTS[st.grid.plot];
+    gs.columns = [30, 14, 11, 11, 11, 11, 11, 12].map(width => ({ width }));
+    gs.addRow(["ठूंठ एवं पोलार्ड गणना पत्रक (ग्रिड पॉइंट सर्वे)"]); gs.addRow([`हर ग्रिड पॉइंट पर गिना गया क्षेत्र: ${t} = ${num(ha, 5)} हे.`]); gs.addRow(["कार्य योग्य रकबा (हे.)", st.area]);
+    gs.addRow(["ग्रिड पॉइंट", "रकबा (हे.)", ...GIRTH, "योग"]);
+    const row = (a, b, vals, form) => { const k = gs.rowCount + 1; gs.addRow([a, b, ...vals.map((v, i) => form ? fx(form("CDEFG"[i]), v) : v || 0), fx(`SUM(C${k}:G${k})`, add(vals))]); };
+    st.grid.n.forEach((v, i) => { if (v.some(x => x != null)) row(i + 1, ha, v); });
+    const z = gs.rowCount;
+    row("योग", fx(`SUM(B5:B${z})`, c.ha), c.sum, l => `SUM(${l}5:${l}${z})`);
+    row("प्रति हेक्टेयर ठूंठ", undefined, c.per, l => `${l}${z + 1}/$B$${z + 1}`); gs.getRow(z + 2).numFmt = "#,##0.00";
+    row("कूप में कुल ठूंठ", undefined, c.all, l => `ROUND(${l}${z + 2}*$B$3,0)`);
+    gs.eachRow((x, k) => x.eachCell({ includeEmpty: k > 3 }, q => { q.font = { name: "Mangal", size: k === 1 ? 13 : 10, bold: k === 1 || k === 4 || k > z }; if (k > 3) q.border = box; if (q.col === "2" && k > 4) q.numFmt = "0.00000"; }));
+  }
   return wb;
 }
 

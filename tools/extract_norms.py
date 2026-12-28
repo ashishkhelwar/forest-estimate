@@ -329,7 +329,7 @@ for tab, sheet, label, md in (FT[3], FT[0], FT[2]):
 options("rdf", 2, CPT.format("कड़ी", 70), [("सी.पी.टी. एवं पत्थर दीवार – कड़ी 70%, नरम 20%, दीवार 10%", {})] + wire,
     [(CPT.format("नरम", 20), [{}] + [{"opt": 1}] * 3), ("पत्थर दीवार", [{}] + [{"opt": 1}] * 3),
      ("स्थलों पर बीज बुवाई", [{}, {}, {"q": 2.5}, {"q": 2.5}], 3), ("फेंसिंग मरम्मत", [{}] + fix, 4)])
-stump_options = lambda key, year, pc: options(key, year, "ठूंठ ड्रेसिंग", [(f"क्षेत्रफल से – {pc}% क्षेत्र, 9.75 मा.दि./हे.", {}), ("गोलाई वर्ग अनुसार ठूंठ गणना से", {**girth(21, 30, 2.5), "n": "सैम्पल प्लॉट से निकली ठूंठ संख्या हर गोलाई वर्ग में भरें।"})],
+stump_options = lambda key, year, pc: options(key, year, "ठूंठ ड्रेसिंग", [(f"क्षेत्रफल से – {pc}% क्षेत्र, 9.75 मा.दि./हे.", {}), ("गोलाई वर्ग अनुसार ठूंठ गणना से", {**girth(21, 30, 2.5), "n": "वर्ष की तालिका के नीचे ग्रिड पॉइंट सर्वे की गणना भरें; हर गोलाई वर्ग की संख्या अपने आप आएगी।"})],
     [(f"गोलाई {g} से.मी.", [{}, {"opt": 0}]) for g in ("31–40", "41–50", "51–60", "61–90")])
 stump_options("rdf", 2, 60)
 smc_options = lambda key, md, n, year=2: options(key, year, "भू-जल संरक्षण कार्य (", [(f"एकमुश्त – {md} मा.दि./हे.", {}), (f"कंटूर ट्रेंच 30×30×300 से.मी. – 0.16 मा.दि./नग ({n}/हे.)", {"c": "PCCF 4.15.2.2", "d": "कंटूर ट्रेंच खुदाई – 0.30×0.30×3.00 मी.", "q": n, "int": 1, "u": "नग", "md": .16, "rl": "मा.दि./नग"})],
@@ -530,6 +530,11 @@ for k, y in (("campa", 1), ("rdf", 2), ("anr", 1), ("rdbf", 2)):
     for j, r in enumerate(M["pwc"]["years"][1][2:9]):
         drop = ("opt", "o", "f") if "f" in r else ()
         rows.append({**{a: b for a, b in r.items() if a not in drop}, "after": at, "when": key, "is": len(rows[at]["o"]) - 1})
+# Girth classes above 30 cm belong to the count of stumps only: not on the sheet at all while the row is taken by area.
+for m in M.values():
+    for y in m["years"]:
+        for r in y:
+            if r.get("c") == "PCCF 3.1.6" and "f" in r: r.update({"when": r.pop("f"), "is": 1}); del r["opt"], r["o"]
 # Heading of the fencing section: its cost is shown on its own line, per hectare of the fenced (total) area.
 for k in ("rdf", "anr"):
     M[k]["fsec"] = next(f"{y}.{i}" for y, rows in enumerate(M[k]["years"]) for i, r in enumerate(rows) if r.get("s") == "फेंसिंग कार्य")

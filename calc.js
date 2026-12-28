@@ -21,6 +21,16 @@ function normFence(m, ha) {
 // Area that is surveyed and fenced; can be larger than the area treated (which can even be nil).
 const totalArea = (m, st) => m.tot && st.total > 0 ? st.total : st.area;
 
+// Grid point survey of live stumps and pollards. Each grid point has four sub-plots, stumps are counted in the 2.8 m circle of each (survey form 5);
+// earlier estimates of the division count one sample plot of 0.10 ha. A line left blank was not surveyed; a point without stumps is entered as 0.
+const GIRTH = ["21–30", "31–40", "41–50", "51–60", "61–90"];
+const PLOTS = [{ t: "2.8 मी. त्रिज्या के 4 सब-प्लॉट (प्रपत्र-पाँच)", ha: 4 * Math.PI * 2.8 ** 2 / 10000 }, { t: "एक सैम्पल प्लॉट (पहले के प्राक्कलनों जैसा)", ha: .1 }];
+function stumps(st) {
+  const { plot = 0, n = [] } = st.grid || {}, done = n.filter(r => r?.some(v => v != null)), ha = done.length * PLOTS[plot].ha;
+  const sum = GIRTH.map((_, i) => done.reduce((a, r) => a + (r[i] || 0), 0)), per = sum.map(v => ha ? v / ha : 0);
+  return { plots: done.length, ha, sum, per, all: per.map(v => Math.round(v * st.area)) };
+}
+
 // st: {model, area, total, density, fence (0 = use norms), wage, esc (% per year), from, ny (first and last project year shown), fy (year of the first one shown), same (survey and work in one year), ov: {"year.row": {q, r, d, off}}, extra: {year: [row]}}
 function estimate(norms, st) {
   const m = norms[st.model], two = (st.p33 > 0 || st.p22 > 0) && /^[32]×[32] मी\.$/.test(m.spacing || ""),
@@ -28,6 +38,7 @@ function estimate(norms, st) {
     sp = !two ? m.spacing : st.p33 > 0 && st.p22 > 0 ? "3×3 एवं 2×2 मी." : st.p22 > 0 ? "2×2 मी." : "3×3 मी.";
   const fence = st.fence > 0 ? st.fence : normFence(m, totalArea(m, st)), tot = totalArea(m, st);
   const driver = { ha: st.area, tot, plant: plants, fence, fix: 1 };
+  const count = stumps(st);
   const secs = {};      // total of each section, by the place of its heading
   const shift = yi => yi && (st.same ?? m.same) && m.same !== undefined ? yi - 1 : yi, from = (st.from || 1) - 1;
   const all = m.years.slice(0, st.ny || m.years.length).map((src, yi) => {
@@ -45,7 +56,7 @@ function estimate(norms, st) {
       if (r.pct) {
         x.rate = o.r ?? r.pct; x.base = r.of ? secs[r.of] || 0 : section; x.amt = rnd(x.base * x.rate / 100);
       } else {
-        const q0 = r.q * driver[r.by || "fix"];
+        const q0 = r.c === "PCCF 3.1.6" ? count.all[GIRTH.findIndex(g => r.d.includes(g))] : r.q * driver[r.by || "fix"];
         if (r.bal) x.qty = o.q ?? Math.max(0, rnd(qty[r.bal[0]] - qty[r.bal[1]], 3));
         else x.qty = o.q ?? (r.int ? Math.max(Math.round(q0), q0 > 0 ? 1 : 0) : rnd(q0, r.times ? 4 : 3));
         qty[i] = x.qty;
@@ -123,4 +134,4 @@ function warnings(m, st) {
   if (st.model === "t8" && st.area > 10) w.push(["stop", "10 हे. से बड़े सिंचित रोपण के लिए पहले PCCF का अनुमोदन आवश्यक है (तालिका-8, टीप 4)।"]);
   return w;
 }
-if (typeof module !== "undefined") module.exports = { estimate, limits, SLACK, warnings, normFence, minFence, rnd };
+if (typeof module !== "undefined") module.exports = { stumps, PLOTS, estimate, limits, SLACK, warnings, normFence, minFence, rnd };
