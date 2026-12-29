@@ -4,8 +4,8 @@ const inr = n => Math.round(n).toLocaleString("en-IN"), num = (n, d = 3) => n.to
 const KEY = "forest-estimate", SUBDIV = { "रायगढ़": "रायगढ़", "खरसिया": "रायगढ़", "घरघोड़ा": "घरघोड़ा", "तमनार": "घरघोड़ा" };
 const TEXT = ["title", "agency", "site", "comp", "comparea", "range", "subdiv", "division"], NUMS = ["area", "total", "p33", "p22", "density", "fence", "wage", "esc", "fy", "from", "ny"];
 const thisFY = () => { const d = new Date(); return d.getFullYear() - (d.getMonth() < 3); };
-// A new RDF or ANR estimate takes stump dressing from the count by girth class. The norm (60% or 10% of the area) stays the first choice, since the yearly limit is worked out from it.
-const START = { rdf: { "1.3": { o: 1 } }, anr: { "0.3": { o: 1 } } };
+// A new RDF, ANR or SMC estimate takes stump dressing from the count by girth class. The norm (60% or 10% of the area) stays the first choice, since the yearly limit is worked out from it.
+const START = { rdf: { "1.3": { o: 1 } }, anr: { "0.3": { o: 1 } }, smc: { "1.10": { o: 1 } } };
 const defaults = model => { const m = NORMS[model]; return { p33: 0, p22: 0, density: m.plants, wage: m.wage, esc: m.esc, from: 1, ny: Math.min(10, m.years.length), same: m.same, grid: { plot: 0, n: [], g: [] }, ov: structuredClone(START[model] || {}), extra: {} }; };
 const blank = () => ({ model: "campa", area: 0, total: 0, fence: 0, fy: thisFY(), division: "रायगढ़", ...defaults("campa") });
 

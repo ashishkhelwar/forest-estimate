@@ -204,6 +204,11 @@ assert.deepEqual(gr.map(r => [r.qty, r.amt]), [[1092, 9965], [728, 7972], [336, 
 const ast = { model: "anr", area: 159.54, density: 0, fence: 0, wage: 365, esc: 0, fy: 2026, ov: { "0.3": { o: 1 } }, grid: { plot: 0, n: Array.from({ length: 16 }, (_, i) => [+[0, 2, 7].includes(i), 0, +[0, 4].includes(i), 0, 0]) } };
 const live = estimate(N, ast).years[0].rows.filter(r => r.c === "PCCF 3.1.6").map(r => r.qty);
 assert.deepEqual(live, [3037, 0, 2025, 0, 0]); assert(Math.abs(live[0] * .985 - 2991) <= 1 && Math.abs(live[2] * .985 - 1994) <= 1);
+// The choices a new estimate starts with are the count by girth class. SMC: 100 ha, 10 grid points with 2 + 1 stumps, in the second year.
+const START = eval("(" + require("fs").readFileSync("app.js", "utf8").match(/const START = (.*);/)[1] + ")");
+for (const k in START) for (const [id, v] of Object.entries(START[k])) assert.equal(N[k].years[id.split(".")[0]][id.split(".")[1]].o[v.o].c, "PCCF 3.1.6", k);
+const sst = { ...ast, model: "smc", area: 100, ov: START.smc, grid: { plot: 0, n: Array.from({ length: 10 }, (_, i) => [+(i < 2), 0, +(i === 5), 0, 0]) } };
+assert.deepEqual(estimate(N, sst).years[1].rows.filter(r => r.c === "PCCF 3.1.6").map(r => [r.qty, r.amt]), [[2030, 18524], [0, 0], [1015, 14819], [0, 0], [0, 0]]); assert.equal(stops(sst), 0);
 // Survey form 5: four circles of 2.8 m radius, 98.5 sq m in the NFI manual. A blank line is not a surveyed point, a line of zeros is. A number typed in the row wins; the area basis ignores the survey.
 assert.equal((4 * Math.PI * 2.8 ** 2 / 10000).toFixed(5), String(PLOTS[0].ha)); assert.equal(stumps({ area: 10, grid: { plot: 0, n: [[1, null, null, null, null], [null, null, null, null, null], [0, 0, 0, 0, 0]] } }).all[0], Math.round(10 / (2 * PLOTS[0].ha)));
 assert.equal(estimate(N, { ...gst, ov: { "1.3": { o: 1, q: 50 } } }).years[1].rows.find(r => r.id === "1.3").qty, 50);
