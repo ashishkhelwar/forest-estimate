@@ -91,6 +91,8 @@ const rangeNames = () => [...new Set([est.years[0].i, est.years.at(-1).i].map(i 
 
 function render() {
   const m = NORMS[st.model], ready = (st.area > 0 || (m.tot && st.total > 0)) && (st.density > 0 || !m.plants || st.p33 > 0 || st.p22 > 0) && st.wage > 0;
+  const counted = !!m.clump && stumps(st).sum.some(v => v);      // clumps per hectare then come from the survey
+  F.density.readOnly = counted; if (counted) F.density.value = rnd(st.density, 2);
   const warn = warnings(m, st), over = warn.some(w => w[2]);
   document.body.classList.toggle("over", over);
   $("#warn").innerHTML = warn.map(([k, t]) => `<p class="${k}">${esc(t)}</p>`).join("");
@@ -114,35 +116,36 @@ function render() {
     h += `<table class="yr" id="y${i}"><caption>${y.name} (${y.fy})</caption><thead><tr>${heads.map(t => `<th scope="col">${t}</th>`).join("")}<th class="act"></th></tr></thead><tbody>${y.rows.map(rowHTML).join("")}
       <tr class="sum"><td colspan="7">कार्य योग</td><td class="n">${num(y.days, 2)}</td><td class="n">${inr(y.sum)}</td><td class="act"></td></tr>
       ${y.pct ? `<tr class="esc"><td colspan="7">सामग्री/मजदूरी दरों में आकस्मिक वृद्धि ${num(y.pct)}%</td><td></td><td class="n">${inr(y.escAmt)}</td><td class="act"></td></tr>` : ""}
-      <tr class="sum tot"><td colspan="7">${y.name} का कुल व्यय</td><td></td><td class="n">${inr(y.total)}</td><td class="act"></td></tr></tbody></table>${gridHTML(y)}${limitHTML(y, lim[k])}
+      <tr class="sum tot"><td colspan="7">${y.name} का कुल व्यय</td><td></td><td class="n">${inr(y.total)}</td><td class="act"></td></tr></tbody></table>${limitHTML(y, lim[k])}
       <div class="add"><button type="button" data-add="${i}" data-md="0">सामग्री की पंक्ति जोड़ें</button><button type="button" data-add="${i}" data-md="1">मजदूरी की पंक्ति जोड़ें</button></div>`;
   });
   h += `<table class="yr gosh"><caption>वर्षवार व्यय का गोशवारा</caption><thead><tr><th>क्र.</th><th>वर्ष</th><th>राशि (₹)</th><th>प्रति ${m.base} (₹)</th><th>${unitName(m)}</th></tr></thead><tbody>
     ${abstract().map((l, i) => `<tr><td class="n">${i + 1}</td><td>${l.name}</td><td class="n">${inr(l.amt)}</td><td class="n">${per1(l.amt / l.ha)}</td><td class="n">${num(unitCost(l.amt, l.amt / l.ha), unitDp(m))}</td></tr>`).join("")}
     <tr class="sum tot"><td colspan="2">महायोग (${rangeNames()})</td><td class="n">${inr(total)}</td><td class="n">${per1(est.perHa)}</td><td class="n">${num(unitCost(total, est.perHa), unitDp(m))}</td></tr></tbody></table>
     <div class="sign">${signs().map(([a, b]) => `<div>${a}<span>${esc(b)}</span></div>`).join("")}</div>`;
-  $("#sheet").innerHTML = h;
+  $("#sheet").innerHTML = h + gridHTML();
 }
 const abstract = () => est.years.flatMap(y => y.lines.map(l => ({ ...l, y, name: `${y.name} (${y.fy})${l.t ? " – " + l.t : ""}` })));
 
-// Count sheet of the grid point survey, under the year whose stump dressing is taken by girth class. Blank lines are not printed.
-const byGrid = y => y.rows.some(r => r.c === "PCCF 3.1.6" && !r.off), add = a => a.reduce((x, v) => x + (v || 0), 0);
-function gridHTML(y) {
-  if (!byGrid(y)) return "";
-  const c = stumps(st), { plot, n, g } = st.grid, ha = PLOTS[plot].ha;
+// Count sheet of the grid point survey: an annexure after the signatures, on a page of its own, where stump dressing goes by girth class or (RDBF) clumps are treated.
+// Blank lines are not printed, nor a sheet without a count.
+const byGrid = y => y.rows.some(r => (r.c === "PCCF 3.1.6" || (est.m.clump && r.by === "plant")) && !r.off), add = a => a.reduce((x, v) => x + (v || 0), 0);
+function gridHTML() {
+  if (!est.years.some(byGrid)) return "";
+  const c = stumps(st), { plot, n, g } = st.grid, S = survey(st), ha = S.plots[plot].ha, wide = 6 + S.cls.length;
   const line = (t, a, d, cls = "sum") => `<tr class="${cls}"><td colspan="5">${t}</td>${a.map(v => `<td class="n">${num(v, d)}</td>`).join("")}<td class="n">${num(add(a), d)}</td></tr>`;
   const point = (_, i) => {
     const r = c.rows[i], own = g[i]?.some(t => girths(t).length);
-    return `<tr class="${r ? "" : "blank"}"><td class="n">${i + 1}</td>${[0, 1, 2, 3].map(j => `<td><input class="girth" id="s${i}.${j}" data-s="${i}.${j}" type="text" value="${esc(g[i]?.[j])}" aria-label="ग्रिड पॉइंट ${i + 1}, सब-प्लॉट ${j + 1}, ठूंठों की गोलाई"></td>`).join("")}
-      ${GIRTH.map((t, j) => `<td class="n">${own ? r[j] : `<input id="g${i}.${j}" data-g="${i}.${j}" type="number" min="0" step="1" inputmode="numeric" value="${n[i]?.[j] ?? ""}" aria-label="ग्रिड पॉइंट ${i + 1}, गोलाई ${t} से.मी. की संख्या">`}</td>`).join("")}<td class="n">${r ? num(add(r)) : ""}</td></tr>`;
+    return `<tr class="${r ? "" : "blank"}"><td class="n">${i + 1}</td>${[0, 1, 2, 3].map(j => `<td><input class="girth" id="s${i}.${j}" data-s="${i}.${j}" type="text" value="${esc(g[i]?.[j])}" aria-label="ग्रिड पॉइंट ${i + 1}, सब-प्लॉट ${j + 1}, ${S.measure}"></td>`).join("")}
+      ${S.cls.map((t, j) => `<td class="n">${own ? r[j] : `<input id="g${i}.${j}" data-g="${i}.${j}" type="number" min="0" step="1" inputmode="numeric" value="${n[i]?.[j] ?? ""}" aria-label="ग्रिड पॉइंट ${i + 1}, ${S.by} ${t}${S.unit} की संख्या">`}</td>`).join("")}<td class="n">${r ? num(add(r)) : ""}</td></tr>`;
   };
-  return `<table class="yr grid"><caption>ठूंठ एवं पोलार्ड गणना पत्रक (ग्रिड पॉइंट सर्वे)</caption>
-    <thead><tr class="pick"><th colspan="11"><label>हर ग्रिड पॉइंट पर ठूंठ कितने क्षेत्र में गिने गए <select id="gplot">${PLOTS.map((p, i) => `<option value="${i}"${i === plot ? " selected" : ""}>${p.t} = ${num(p.ha, 5)} हे.</option>`).join("")}</select></label>
-      <span>सर्वे के प्रपत्र-पाँच से हर सब-प्लॉट के जीवित ठूंठ/पोलार्ड (कॉपिस देने वाली प्रजाति) की गोलाई से.मी. में लिखें, जैसे 25, 34, 48। वर्ग, प्रति हेक्टेयर संख्या और राशि अपने आप आएगी। केवल गोशवारा हो तो वर्गवार संख्या सीधे भरें।</span>
-      <span>जिस पॉइंट पर कोई ठूंठ न मिले, वहाँ 0 लिखें; पूरी खाली पंक्ति औसत में नहीं जुड़ती। नार्म्स में 100 हे. पर 10 ग्रिड पॉइंट हैं, यानी ${num(st.area)} हे. में ${Math.ceil(st.area / 10)}।</span>${c.out ? `<span class="chg">${c.out} गोलाई 21–90 से.मी. से बाहर है; गणना में नहीं ली गई।</span>` : ""}</th></tr>
-    <tr><th rowspan="2">ग्रिड पॉइंट</th><th colspan="4">ठूंठों की गोलाई (से.मी.)</th><th colspan="5">गोलाई वर्ग अनुसार संख्या</th><th rowspan="2">योग</th></tr><tr>${[1, 2, 3, 4].map(k => `<th>सब-प्लॉट ${k}</th>`).join("")}${GIRTH.map(t => `<th>${t}</th>`).join("")}</tr></thead><tbody>
+  return `<table class="yr grid${c.plots ? "" : " blank"}"><caption>${S.title}</caption>
+    <thead><tr class="pick"><th colspan="${wide}"><label>हर ग्रिड पॉइंट पर ${S.what} कितने क्षेत्र में गिने गए <select id="gplot">${S.plots.map((p, i) => `<option value="${i}"${i === plot ? " selected" : ""}>${p.t} = ${num(p.ha, 5)} हे.</option>`).join("")}</select></label>
+      <span>${S.help} वर्ग, प्रति हेक्टेयर संख्या और राशि अपने आप आएगी। केवल गोशवारा हो तो वर्गवार संख्या सीधे भरें।</span>
+      <span>जिस पॉइंट पर ${S.what} न मिलें, वहाँ 0 लिखें; पूरी खाली पंक्ति औसत में नहीं जुड़ती। नार्म्स में 100 हे. पर 10 ग्रिड पॉइंट हैं, यानी ${num(st.area)} हे. में ${Math.ceil(st.area / 10)}।</span>${c.out ? `<span class="chg">${c.out} ${S.outside}</span>` : ""}</th></tr>
+    <tr><th rowspan="2">ग्रिड पॉइंट</th><th colspan="4">${S.measure}</th><th colspan="${S.cls.length}">${S.by} अनुसार संख्या</th><th rowspan="2">योग</th></tr><tr>${[1, 2, 3, 4].map(k => `<th>सब-प्लॉट ${k}</th>`).join("")}${S.cls.map(t => `<th>${t}</th>`).join("")}</tr></thead><tbody>
     ${Array.from({ length: Math.max(10, c.rows.length + 1) }, point).join("")}
-    ${line(`योग (${c.plots} ग्रिड पॉइंट × ${num(ha * 10000, 1)} वर्ग मी. = ${num(c.ha, 5)} हे.)`, c.sum, 0)}${line("प्रति हेक्टेयर ठूंठ (योग ÷ सर्वे क्षेत्र)", c.per, 2)}${line(`कूप में कुल ठूंठ (प्रति हेक्टेयर × ${num(st.area)} हे.)`, c.all, 0, "sum tot")}</tbody></table>`;
+    ${line(`योग (${c.plots} ग्रिड पॉइंट × ${num(ha * 10000, 1)} वर्ग मी. = ${num(c.ha, 5)} हे.)`, c.sum, 0)}${line(`प्रति हेक्टेयर ${S.what} (योग ÷ सर्वे क्षेत्र)`, c.per, 2)}${line(`कूप में कुल ${S.what} (प्रति हेक्टेयर × ${num(st.area)} हे.)`, c.all, 0, "sum tot")}</tbody></table>`;
 }
 
 // The fixed budget of a year and what is left of it, with a button that moves the difference into or out of contingencies. Screen only.
@@ -177,6 +180,7 @@ form.addEventListener("input", e => {
   } else if (k === "same") st.same = e.target.checked;
   else if (NUMS.includes(k)) {
     st[k] = Math.max(0, parseFloat(v) || 0);
+    if (k === "area" && NORMS[st.model].clump && stumps(st).plots) clumps(NORMS[st.model], st);
     if (st.from > st.ny) F.from.value = F.ny.value = st.from = st.ny = st[k];
   }
   else {
@@ -192,10 +196,11 @@ $("#sheet").addEventListener("change", e => {
   if (s || g || e.target.id === "gplot") {        // the survey replaces stump numbers typed by hand
     if (s || g) {
       const [i, j] = (s || g).split(".").map(Number), list = s ? st.grid.g : st.grid.n, v = parseFloat(e.target.value), none = s ? "" : null;
-      while (list.length <= i) list.push(Array(s ? 4 : GIRTH.length).fill(none));
+      while (list.length <= i) list.push(Array(s ? 4 : survey(st).cls.length).fill(none));
       list[i][j] = s ? e.target.value.trim() : v >= 0 ? v : null;
       while (list.length && list.at(-1).every(x => x === none)) list.pop();
     } else st.grid.plot = +e.target.value;
+    if (est.m.clump) clumps(est.m, st);
     est.years.forEach(y => y.rows.forEach(r => { if (r.c === "PCCF 3.1.6") set(r.id, { q: undefined }); }));
     return redraw();
   }
@@ -322,16 +327,16 @@ function buildWorkbook(X) {
   const S = signs(), sg = { plain: 1, merge: [[1, 3], [4, 6], [7, 9]], align: { 1: "center", 4: "center", 7: "center" } };
   put([S[0][0], , , S[1][0], , , S[2][0]], { ...sg, bold: 1 }); put([S[0][1], , , S[1][1], , , S[2][1]], sg);
   if (est.years.some(byGrid) && stumps(st).plots) {      // the count sheet, with its own formulas
-    const gs = wb.addWorksheet("ठूंठ गणना", { pageSetup: { paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } }), c = stumps(st), { t, ha } = PLOTS[st.grid.plot];
-    gs.columns = [30, 14, 11, 11, 11, 11, 11, 12].map(width => ({ width }));
-    gs.addRow(["ठूंठ एवं पोलार्ड गणना पत्रक (ग्रिड पॉइंट सर्वे)"]); gs.addRow([`हर ग्रिड पॉइंट पर गिना गया क्षेत्र: ${t} = ${num(ha, 5)} हे.`]); gs.addRow(["कार्य योग्य रकबा (हे.)", st.area]);
-    gs.addRow(["ग्रिड पॉइंट", "रकबा (हे.)", ...GIRTH, "योग"]);
-    const row = (a, b, vals, form) => { const k = gs.rowCount + 1; gs.addRow([a, b, ...vals.map((v, i) => form ? fx(form("CDEFG"[i]), v) : v || 0), fx(`SUM(C${k}:G${k})`, add(vals))]); };
+    const gs = wb.addWorksheet(survey(st).tab, { pageSetup: { paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } }), c = stumps(st), S = survey(st), { t, ha } = S.plots[st.grid.plot], L = "CDEFG".slice(0, S.cls.length);
+    gs.columns = [30, 14, ...S.cls.map(t => Math.max(11, t.length + 3)), 12].map(width => ({ width }));
+    gs.addRow([S.title]); gs.addRow([`हर ग्रिड पॉइंट पर गिना गया क्षेत्र: ${t} = ${num(ha, 5)} हे.`]); gs.addRow(["कार्य योग्य रकबा (हे.)", st.area]);
+    gs.addRow(["ग्रिड पॉइंट", "रकबा (हे.)", ...S.cls, "योग"]);
+    const row = (a, b, vals, form) => { const k = gs.rowCount + 1; gs.addRow([a, b, ...vals.map((v, i) => form ? fx(form(L[i]), v) : v || 0), fx(`SUM(C${k}:${L.at(-1)}${k})`, add(vals))]); };
     c.rows.forEach((v, i) => { if (v) row(i + 1, ha, v); });
     const z = gs.rowCount;
     row("योग", fx(`SUM(B5:B${z})`, c.ha), c.sum, l => `SUM(${l}5:${l}${z})`);
-    row("प्रति हेक्टेयर ठूंठ", undefined, c.per, l => `${l}${z + 1}/$B$${z + 1}`); gs.getRow(z + 2).numFmt = "#,##0.00";
-    row("कूप में कुल ठूंठ", undefined, c.all, l => `ROUND(${l}${z + 2}*$B$3,0)`);
+    row(`प्रति हेक्टेयर ${S.what}`, undefined, c.per, l => `${l}${z + 1}/$B$${z + 1}`); gs.getRow(z + 2).numFmt = "#,##0.00";
+    row(`कूप में कुल ${S.what}`, undefined, c.all, l => `ROUND(${l}${z + 2}*$B$3,0)`);
     gs.eachRow((x, k) => x.eachCell({ includeEmpty: k > 3 }, q => { q.font = { name: "Mangal", size: k === 1 ? 13 : 10, bold: k === 1 || k === 4 || k > z }; if (k > 3) q.border = box; if (q.col === "2" && k > 4) q.numFmt = "0.00000"; }));
   }
   return wb;

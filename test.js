@@ -102,7 +102,8 @@ const sanc = rdbf(88.44, 52.25, { [rb(0, "सैम्पल प्लॉट")]:
 assert.equal(sanc.years[1].rows.find(r => r.d?.startsWith("1.5 मी. से अधिक")).qty, 3121);
 // Year 4 was printed 22 rupees short on contingencies (66.33 man-days x 365).
 for (const [i, t] of [[0, 45193], [1, 1322973], [3, 227556 + 22]]) assert(Math.abs(sanc.years[i].total - t) <= 5, `sanctioned RDBF year ${i + 1}: ${sanc.years[i].total} vs ${t}`);
-assert.deepEqual([40, 60, 120].map(density => warnings(N.rdbf, { model: "rdbf", area: 10, density }).map(w => w[0]).join()), ["stop", "", "note"]);
+assert.deepEqual([40, 60, 120].map(density => warnings(N.rdbf, { model: "rdbf", area: 10, density, grid: { plot: 0, n: [[1]] } }).map(w => w[0]).join()), ["stop", "", "note"]);
+assert.equal(warnings(N.rdbf, { model: "rdbf", area: 10, density: 60 }).length, 1);      // clumps not taken from the survey: said
 
 // 2f. ANR: Talika 2B, 2C and 2A at 100 ha, then the division's own 2026-27 estimate for a 159.54 ha coupe with CPT/CPW.
 const an = (y, t) => { const i = N.anr.years[y].findIndex(r => r.d?.includes(t)); assert(i > 0, t); return `${y}.${i}`; };
@@ -169,6 +170,14 @@ const more = { [rr(1, "सघन जड़")]: { q: 12 } }; assert.equal(stops({
 // The coupe of 4,621 clumps went over: security and contingencies above the norm, with its own clump sizes allowed for.
 const sb = { model: "rdbf", area: 88.44, density: 52.25, wage: 365, fy: 2026, ov: { [rb(1, "1.5 मी. तक")]: { q: 1500 } } }, sl = limits(N, sb)[1].main;
 assert(Math.abs(sanc.years[1].total - sl - 147956 - 61579) < 150, "RDBF over by " + (sanc.years[1].total - sl)); assert.equal(stops(sb), 0);
+// RDBF by the grid point survey: 5 points of 804 sq m hold 20 clumps, 8 of them small; one size was written in cm and is told.
+const { clumps, CLUMP, stumps } = require("./calc.js");
+{ const cs = { ...sb, density: 100, ov: { [rb(1, "1.5 मी. से अधिक")]: { q: 7 } }, grid: { plot: 0, g: [["1.2, 1.5", "1.6", "2", ""], ["0.9 1", "३ 2.5 1.8", "", ""], ["0", "", "", ""], ["1.4,1.1", "2 2 2 2", "", ""], ["1.3 1.0", "1.7", "150", "2.2"].map((t, i) => i === 1 ? "1.7 1.9" : t)], n: [] } };
+assert.equal((4 * Math.PI * 64 / 10000).toFixed(4), String(CLUMP.plots[0].ha)); clumps(N.rdbf, cs);
+const cr = estimate(N, cs).years[1].rows.filter(r => r.by === "plant").map(r => r.qty), cn = stumps(cs);
+assert.deepEqual([cn.sum, cn.out, cn.plots], [[8, 12], 1, 5]); assert(Math.abs(cs.density - 20 / (5 * .0804)) < 1e-9);
+assert.deepEqual(cr, [Math.round(cs.density * 88.44), Math.round(8 / .402 * 88.44), cr[0] - cr[1]]); assert.equal(stops(cs), 0);
+cs.grid.g = []; clumps(N.rdbf, cs); assert.deepEqual([cs.density, cs.ov], [100, {}]); }      // survey taken back
 // Norm rates are locked, also in older files; contingencies and rows priced from a site design stay open. No escalation on a fixed budget.
 const lock = estimate(N, { ...R7, esc: 5, ov: { [rr(1, "सघन जड़")]: { r: 99 }, [cont]: { r: .5 } } }), L = lock.years[1].rows;
 assert.deepEqual([L.find(r => r.d?.includes("सघन जड़")).rate, L.find(r => r.d?.startsWith("अन्य आकस्मिक")).rate, lock.years[3].pct], [9, .5, 0]);
@@ -196,7 +205,7 @@ for (const k of ["campa", "campai", "rdf", "anr", "rdbf"]) {
 }
 
 // Grid point survey: a coupe of 14 ha with five sample plots of 0.10 ha gives the stump numbers and amounts of its own count sheet.
-const { stumps, PLOTS } = require("./calc.js"), G14 = [[8, 16, 8, 4, 0], [25, 6, 4, 5, 3], [6, 4, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
+const { PLOTS } = require("./calc.js"), G14 = [[8, 16, 8, 4, 0], [25, 6, 4, 5, 3], [6, 4, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]];
 assert.deepEqual(stumps({ area: 14, grid: { plot: 1, n: G14 } }).all, [1092, 728, 336, 252, 84]);
 const gst = { model: "rdf", area: 14, density: 0, fence: 0, wage: 365, esc: 0, fy: 2026, grid: { plot: 1, n: G14 }, ov: { "1.3": { o: 1 } } }, gr = estimate(N, gst).years[1].rows.filter(r => r.c === "PCCF 3.1.6");
 assert.deepEqual(gr.map(r => [r.qty, r.amt]), [[1092, 9965], [728, 7972], [336, 4906], [252, 4599], [84, 2146]]); assert.equal(stops(gst), 0);
