@@ -2,11 +2,11 @@ const $ = s => document.querySelector(s), form = $("#form"), F = form.elements;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const inr = n => Math.round(n).toLocaleString("en-IN"), num = (n, d = 3) => n.toLocaleString("en-IN", { maximumFractionDigits: d });
 const KEY = "forest-estimate", SUBDIV = { "रायगढ़": "रायगढ़", "खरसिया": "रायगढ़", "घरघोड़ा": "घरघोड़ा", "तमनार": "घरघोड़ा" };
-const TEXT = ["title", "agency", "site", "comp", "comparea", "range", "subdiv", "division"], NUMS = ["area", "total", "p33", "p22", "density", "fence", "wage", "esc", "fy", "from", "ny"];
+const TEXT = ["title", "agency", "site", "comp", "comparea", "range", "subdiv", "division"], NUMS = ["area", "total", "p33", "p22", "p55", "density", "fence", "wage", "esc", "fy", "from", "ny"];
 const thisFY = () => { const d = new Date(); return d.getFullYear() - (d.getMonth() < 3); };
 // A new RDF, ANR or SMC estimate takes stump dressing from the count by girth class. The norm (60% or 10% of the area) stays the first choice, since the yearly limit is worked out from it.
 const START = { rdf: { "1.3": { o: 1 } }, anr: { "0.3": { o: 1 } }, smc: { "1.10": { o: 1 } } };
-const defaults = model => { const m = NORMS[model]; return { p33: 0, p22: 0, density: m.plants, wage: m.wage, esc: m.esc, from: 1, ny: Math.min(10, m.years.length), same: m.same, grid: { plot: 0, n: [], g: [] }, ov: structuredClone(START[model] || {}), extra: {} }; };
+const defaults = model => { const m = NORMS[model]; return { p33: 0, p22: 0, p55: 0, density: m.plants, wage: m.wage, esc: m.esc, from: 1, ny: Math.min(10, m.years.length), same: m.same, grid: { plot: 0, n: [], g: [] }, ov: structuredClone(START[model] || {}), extra: {} }; };
 const blank = () => ({ model: "campa", area: 0, total: 0, fence: 0, fy: thisFY(), division: "रायगढ़", ...defaults("campa") });
 
 let st = blank(), est;
@@ -46,7 +46,7 @@ const twoSp = m => m.base === "हे." && !m.clump && /^[32]×[32] मी\.$/.t
 const planted = m => m.plants && !m.clump;          // RDF plants nothing, RDBF counts existing bamboo clumps
 const areaName = m => m.parts ? "पौधा तैयारी का लक्ष्य" : m.base !== "हे." ? "सड़क की लंबाई" : planted(m) ? "रोपण रकबा" : "कार्य योग्य रकबा", siteName = m => m.parts ? "रोपणी" : planted(m) ? "रोपण स्थल" : "कूप / परिसर";
 // Last column of the summary: cost per plant, or man-days per hectare where nothing is planted (as in Talika 3).
-const unitName = m => planted(m) ? "प्रति पौधा (₹)" : `मा.दि. प्रति ${m.base}`, unitCost = (v, perHa) => planted(est.m) ? v / est.plants : perHa / st.wage, unitDp = m => m.parts ? 4 : 2;
+const unitName = m => planted(m) ? "प्रति पौधा (₹)" : `मा.दि. प्रति ${m.base}`, unitCost = (v, perHa) => planted(est.m) ? v / est.per : perHa / st.wage, unitDp = m => m.parts ? 4 : 2;
 // Cost per hectare or kilometre in whole rupees, per nursery plant in paise.
 const perDp = m => m.parts ? 2 : 0, per1 = n => n.toLocaleString("en-IN", { minimumFractionDigits: perDp(est.m), maximumFractionDigits: perDp(est.m) });
 
@@ -54,10 +54,10 @@ function fillForm() {
   const m = NORMS[st.model], km = m.base !== "हे.";
   F.from.innerHTML = F.ny.innerHTML = m.years.map((_, i) => `<option value="${i + 1}">${m.parts ? yearName(m, i) : YEAR_NAMES[i]}</option>`).join("");
   for (const k of [...TEXT, "model", "density", "wage", "esc", "fy", "from", "ny"]) F[k].value = st[k] ?? "";
-  F.area.value = st.area || ""; F.p33.value = st.p33 || ""; F.p22.value = st.p22 || ""; F.fence.value = st.fence || ""; F.total.value = st.total || ""; F.same.checked = !!st.same;
+  F.area.value = st.area || ""; F.p33.value = st.p33 || ""; F.p22.value = st.p22 || ""; F.p55.value = st.p55 || ""; F.fence.value = st.fence || ""; F.total.value = st.total || ""; F.same.checked = !!st.same;
   $("#totalWrap").hidden = !m.tot; $("#sameWrap").hidden = m.same === undefined || !!m.parts; $("#compWrap").hidden = $("#compareaWrap").hidden = !!m.parts;
   $("#areaLabel").textContent = areaName(m) + (m.parts ? " (नग)" : km ? " (कि.मी.)" : " (हे.)");
-  $("#siteLabel").textContent = siteName(m); const two = twoSp(m); document.querySelectorAll(".twoSp").forEach(e => e.hidden = !two); $("#densWrap").hidden = !m.plants || two;
+  $("#siteLabel").textContent = siteName(m); const two = twoSp(m); document.querySelectorAll(".twoSp").forEach(e => e.hidden = !two); $("#adoptWrap").hidden = !m.adopt; $("#densWrap").hidden = !m.plants || two;
   $("#densLabel").textContent = `${m.clump ? "भिर्रे" : "पौधे"} प्रति ${m.base}`;
   $("#fenceWrap").hidden = !m.fence; $("#escWrap").hidden = !!m.lim;
 }
@@ -76,13 +76,13 @@ function rowHTML(r) {
 }
 
 function infoPairs() {
-  const { m, plants, fence } = est;
+  const { m, plants, adopt, fence } = est;
   const comparea = est.tot !== st.area ? ["कुल रकबा", `${num(est.tot)} हे.`] : ["कक्ष का रकबा", st.comparea && `${st.comparea} हे.`], basis = ["नार्म्स आधार", `${m.sub}, वर्ष 2026-27`];
   const wage = ["मजदूरी दर", `₹${num(st.wage, 2)} प्रति दिवस`], fencing = ["फेंसिंग लंबाई", `${inr(fence)} र.मी.${st.fence > 0 ? " (GPS परिधि)" : " (अनुमानित)"}`];
   if (m.parts) return [[areaName(m), `${num(st.area)} नग`], wage, [siteName(m), st.site], ["परिक्षेत्र", st.range], basis, ["", ""]];
   if (!planted(m)) return [[areaName(m), `${num(st.area)} ${m.base}`], comparea, [siteName(m), st.site], wage, ["कक्ष क्रमांक", st.comp], ["परिक्षेत्र", st.range], m.clump ? ["कुल भिर्रे", `${inr(plants)} (${num(st.density)} प्रति ${m.base})`] : est.fenced ? fencing : basis, ...(m.clump || est.fenced ? [basis] : [["", ""]])];
-  return [[areaName(m), `${num(st.area)} ${m.base}`], ["कुल पौधे", `${inr(plants)} (${inr(Math.round(plants / st.area))} प्रति ${m.base})`],
-    ["रोपण अंतराल", twoSp(m) && (st.p33 || st.p22) ? [st.p33 && `3×3 मी. – ${inr(st.p33)} पौधे`, st.p22 && `2×2 मी. – ${inr(st.p22)} पौधे`].filter(Boolean).join(", ") : m.spacing], wage,
+  return [[areaName(m), `${num(st.area)} ${m.base}`], ["कुल पौधे", adopt ? `${inr(plants + adopt)} (रोपित ${inr(plants)}, अंगीकृत ${inr(adopt)})` : `${inr(plants)} (${inr(Math.round(plants / st.area))} प्रति ${m.base})`],
+    ["रोपण अंतराल", twoSp(m) && (st.p33 || st.p22 || adopt) ? [st.p33 || st.p22 ? st.p33 && `3×3 मी. – ${inr(st.p33)} पौधे` : plants > 0 && m.spacing, st.p22 && `2×2 मी. – ${inr(st.p22)} पौधे`, adopt && `अंगीकरण 5×5 मी. – ${inr(adopt)} पौधे`].filter(Boolean).join(", ") : m.spacing], wage,
     ["रोपण स्थल", st.site], ["परिक्षेत्र", st.range], ["कक्ष क्रमांक", st.comp], comparea,
     ...(est.fenced ? [fencing, basis] : [basis, ["", ""]])];
 }
@@ -104,8 +104,8 @@ function render() {
     return;
   }
   est = estimate(NORMS, st);
-  const { plants, years, total } = est, max = Math.max(...years.map(y => y.total), 1), lim = limits(NORMS, st);
-  $("#summary").innerHTML = `<div class="big"><strong>₹${inr(total)}</strong><span>प्रति ${m.base} ₹${per1(est.perHa)}</span>${planted(m) ? `<span>प्रति पौधा ₹${num(total / plants, 2)}</span>` : ""}</div>
+  const { years, total } = est, max = Math.max(...years.map(y => y.total), 1), lim = limits(NORMS, st);
+  $("#summary").innerHTML = `<div class="big"><strong>₹${inr(total)}</strong><span>प्रति ${m.base} ₹${per1(est.perHa)}</span>${planted(m) ? `<span>प्रति पौधा ₹${num(total / est.per, 2)}</span>` : ""}</div>
     <nav class="years"${years.length < 2 ? " hidden" : ""} aria-label="वर्षवार व्यय">${years.map(y => `<a href="#y${y.i}" title="${y.name} (${y.fy}): ₹${inr(y.total)}"><i style="height:${y.total / max * 66}px"></i>${y.i + 1}</a>`).join("")}</nav>`;
   const info = infoPairs();
   let h = `<h2>परियोजना प्राक्कलन</h2>${st.agency ? `<p class="agency">${esc(st.agency)}</p>` : ""}${st.title ? `<h3>${esc(st.title)}</h3>` : ""}<h3>${esc(m.name)}</h3><table class="info"><tbody>`;
@@ -316,7 +316,7 @@ function buildWorkbook(X) {
   put(["वर्षवार व्यय का गोशवारा"], { bold: 1, size: 13, fill: "FFDBE7D3", merge: [[1, 9]], align: C });
   const g = { merge: [[2, 3], [4, 5], [6, 7], [8, 9]], fmt: { 4: INR, 6: perDp(m) ? "0.00" : INR, 8: unitDp(m) > 2 ? "0.0000" : "#,##0.00" }, align: { 2: "left", 4: "right", 6: "right", 8: "right" } };
   put(["क्र.", "वर्ष", , "राशि (₹)", , `प्रति ${m.base} (₹)`, , unitName(m)], { ...g, bold: 1, fill: "FFF3F6F0" });
-  const g0 = r + 1, per = (n, v, ha) => [fx(`ROUND(D${n}/${ha},${perDp(m)})`, rnd(v / ha, perDp(m))), , fx(`ROUND(D${n}/${planted(est.m) ? est.plants : `${ha}/${wageAt}`},${unitDp(m)})`, rnd(unitCost(v, v / ha), unitDp(m)))];
+  const g0 = r + 1, per = (n, v, ha) => [fx(`ROUND(D${n}/${ha},${perDp(m)})`, rnd(v / ha, perDp(m))), , fx(`ROUND(D${n}/${planted(est.m) ? est.per : `${ha}/${wageAt}`},${unitDp(m)})`, rnd(unitCost(v, v / ha), unitDp(m)))];
   for (const [i, l] of abstract().entries()) {
     const pct = l.y.pct, fen = pct ? `(${fenAt}+ROUND(${fenAt}*${pct}/100,0))` : fenAt, at = `I${tots[l.y.i]}`;
     put([i + 1, l.name, , fx(l.f0 ? fen : l.t ? `${at}-${fen}` : at, l.amt), , ...per(r + 1, l.amt, l.ha)], g);

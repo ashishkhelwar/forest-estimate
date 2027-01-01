@@ -10,7 +10,7 @@ for (const [k, m] of Object.entries(N)) {
   const e = estimate(N, { model: k, area: 1, density: m.plants, fence: m.fence, wage: 365, esc: 0, fy: 2026 });
   e.years.forEach((y, i) => {
     let old = 0;
-    for (const r of y.rows) if (r.amt !== undefined) {
+    for (const r of y.rows) if (r.amt !== undefined && !r.hid) {
       rows++;
       const at318 = k === "t8" && i === 2 && [4134, 6996].includes(r.x);
       if (at318) old += r.amt - r.x;
@@ -53,7 +53,7 @@ const wet = ["रेसिस्टिविटी", "बोरवेल", "प�
 assert(both[0].years[0].rows.filter(r => wet.includes(r.id)).every(r => r.hid && r.off && !r.amt)); assert.deepEqual(both[1].years[0].rows.filter(r => wet.includes(r.id)).map(r => r.amt), [6000, 150000, 450000]);
 assert.equal(both[1].years[0].total - both[0].years[0].total, 606000);
 // Watering and pump upkeep in years 2 to 5 of the irrigated one only, as Talika 8 a year later: 5, 9+10, 6+5, 6+5 waterings of every plant at 1.82 days per 1,000 plants, pump ₹4,000 then ₹3,000/ha.
-const extra = both[1].years.map((y, i) => y.total - both[0].years[i].total), wet2 = i => both[1].years[i].rows.filter(r => r.after !== undefined && r.d && i > 0);
+const extra = both[1].years.map((y, i) => y.total - both[0].years[i].total), wet2 = i => both[1].years[i].rows.filter(r => r.after !== undefined && r.d && !r.hid && i > 0);
 [[1, [5], 0], [2, [9, 10], 4000], [3, [6, 5], 3000], [4, [6, 5], 3000]].forEach(([i, n, p]) => {
   const w = wet2(i); assert.deepEqual(w.map(r => r.qty), [...n.map(x => x * 10), ...(p ? [10] : [])]); assert(w.every(r => r.rate === (r.qty === 10 && p ? p : 1.82)));
   assert(Math.abs(extra[i] - w.reduce((s, r) => s + r.amt, 0) * (1 + .05 * i)) <= 2, "watering year " + (i + 1));   // rates rise 5% a year
@@ -61,9 +61,27 @@ const extra = both[1].years.map((y, i) => y.total - both[0].years[i].total), wet
 assert(extra.slice(5).every(x => x === 0));
 const y2 = both[1].years[2].rows, wi = y2.findIndex(r => r.s === "पानी सिंचाई कार्य"); assert(y2[wi + 4].s.startsWith("सुरक्षा एवं अन्य"));
 
-// Spacing typed on the form goes into the row text; amounts follow the plants per hectare only.
+// Spacing typed on the form goes into the row text. Weeding is paid by spacing, everything else by the number of plants.
+const isWeed = r => /^PCCF.* 4\.11\./.test(r.c || "") && r.d.includes("निंदाई"), weeds = (e, i) => e.years[i].rows.filter(r => isWeed(r) && !r.off), cost = a => a.reduce((t, r) => t + r.amt, 0);
 const sp = estimate(N, { ...st, area: 10, fence: 0, ov: {}, p33: 6000, p22: 10000 }), one = estimate(N, { ...st, area: 10, fence: 0, ov: {}, density: 1600 });
-assert(sp.plants === 16000 && sp.total === one.total && sp.years[0].rows.some(r => r.d?.startsWith("3×3 एवं 2×2 मी. अंतराल")));
+assert(sp.plants === 16000 && sp.years[0].total === one.years[0].total && sp.years[0].rows.some(r => r.d?.startsWith("3×3 एवं 2×2 मी. अंतराल")));
+[1, 2, 3].forEach(i => assert.equal(one.years[i].sum - sp.years[i].sum, cost(weeds(one, i)) - cost(weeds(sp, i))));
+// Compartment 1001: 12,000 mixed, 10,000 teak, 4,000 adopted. Weeding of a full year as in the division's estimate; the CAMPA format has no third weeding in year 4.
+const c1001 = { ...st, area: 26, fence: 3626, ny: 5, ov: {}, p33: 12000, p22: 10000, p55: 4000 };
+for (const model of ["campa", "campai"]) {
+  const e = estimate(N, { ...c1001, model }), w = i => weeds(e, i);
+  assert.equal(e.plants, 22000); assert.equal(e.adopt, 4000);
+  for (const i of [1, 2]) { assert.equal(cost(w(i)), 413820); assert.deepEqual(w(i).map(r => [r.c.slice(5), r.qty, r.rate]), [["4.11.1.2", 12000, 1.2], ["4.11.1.1", 10000, 1.1], ["4.11.1.4", 4000, 1.4], ["4.11.2.2", 12000, 2], ["4.11.2.1", 10000, 1.2], ["4.11.2.4", 4000, 4], ["4.11.3.2", 12000, 1.2], ["4.11.3.1", 10000, 1.1], ["4.11.3.4", 4000, 1.4]]); }
+  assert.equal(cost(w(3)), 301290); assert(w(1).every(r => r.lock));
+  const at = (i, t) => e.years[i].rows.find(r => r.d?.startsWith(t) && !r.off);
+  assert.equal(at(1, "अंगीकरण").amt, 20328); assert.equal(at(1, "अनुश्रवण").amt, 46800); assert.equal(at(2, "अनुश्रवण").amt, 70200);      // all as printed for 1001
+  assert.equal(at(1, "एन.पी.के.").qty, 3300); assert.equal(at(2, "एन.पी.के.").qty, 3900); assert.equal(at(2, "वर्मी").qty, 15600);
+}
+// Only one spacing: one set of weeding rows. Without counts nothing of this shows, and adopted plants alone take 400 to a hectare out of the planting.
+assert.deepEqual(weeds(estimate(N, { ...c1001, p33: 0, p55: 0 }), 1).map(r => r.rate), [1.1, 1.2, 1.1]);
+assert.deepEqual(weeds(estimate(N, { ...c1001, p33: 0, p22: 0, p55: 0 }), 1).map(r => r.rate), [1.2, 2, 1.2]);
+assert.equal(estimate(N, { ...c1001, p33: 0, p22: 0 }).plants, 16000); assert.equal(estimate(N, { ...c1001, model: "t9" }).adopt, 0);
+assert.deepEqual(weeds(estimate(N, { ...c1001, model: "t10", ny: 3, p22: 0 }), 0).map(r => r.rate), [1.2, 2, 1.2]);      // the teak table with mixed plants at 3×3
 
 // 2c. Choosing a specification gives the sanctioned or printed figure, and rows that depend on it follow.
 const pickRow = (t, label) => { const r = N.campa.years[0][+row(t).slice(2)], i = r.o.findIndex(x => x.t.startsWith(label)); assert(i > 0, label); return { [row(t)]: { o: i } }; };

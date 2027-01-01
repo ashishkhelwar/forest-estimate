@@ -61,24 +61,27 @@ function clumps(m, st) {
 // st: {model, area, total, density, fence (0 = use norms), wage, esc (% per year), from, ny (first and last project year shown), fy (year of the first one shown), same (survey and work in one year), ov: {"year.row": {q, r, d, off}}, extra: {year: [row]}}
 function estimate(norms, st) {
   const m = norms[st.model], two = (st.p33 > 0 || st.p22 > 0) && /^[32]×[32] मी\.$/.test(m.spacing || ""),
-    plants = two ? Math.round((st.p33 || 0) + (st.p22 || 0)) : Math.round(st.area * st.density),   // counts typed per spacing, else per hectare
+    adopt = m.adopt ? Math.round(st.p55 || 0) : 0,      // existing plants taken over at 5×5 m, 400 a hectare; they are not planted
+    plants = two ? Math.round((st.p33 || 0) + (st.p22 || 0)) : Math.round(Math.max(0, st.area - adopt / 400) * st.density),   // counts typed per spacing, else per hectare not under adoption
     sp = !two ? m.spacing : st.p33 > 0 && st.p22 > 0 ? "3×3 एवं 2×2 मी." : st.p22 > 0 ? "2×2 मी." : "3×3 मी.";
   const fence = st.fence > 0 ? st.fence : normFence(m, totalArea(m, st)), tot = totalArea(m, st);
-  const driver = { ha: st.area, tot, plant: plants, fence, fix: 1 };
+  const driver = { ha: st.area, tot, plant: plants, all: plants + adopt, p33: two ? st.p33 || 0 : 0, p22: two ? st.p22 || 0 : 0, p55: adopt, fence, fix: 1 };
+  const own = (m.spacing || "").startsWith("2") ? "p22" : "p33", ownName = own === "p22" ? "2×2 मी., सागौन" : "3×3 मी., मिश्रित";      // spacing of the table itself
   const count = stumps(st);
   const secs = {};      // total of each section, by the place of its heading
   const shift = yi => yi && (st.same ?? m.same) && m.same !== undefined ? yi - 1 : yi, from = (st.from || 1) - 1;
   const all = m.years.slice(0, st.ny || m.years.length).map((src, yi) => {
     const extra = (st.extra?.[yi] || []);
-    const own = src.map((r, i) => ({ ...r, i })), rows = [...own.filter(r => r.after === undefined).flatMap(r => [r, ...own.filter(x => x.after === r.i)]), ...(extra.length ? [{ s: "अन्य कार्य", i: src.length }, ...extra.map(r => ({ ...r, extra: 1 }))] : [])];
+    const list = src.map((r, i) => ({ ...r, i, by: r.w && two ? own : r.by })), under = (r, w) => list.filter(x => x.after === r.i && /^p\d/.test(x.by) === w);      // weeding of the other spacings first
+    const rows = [...list.filter(r => r.after === undefined).flatMap(r => [r, ...under(r, true), ...under(r, false)]), ...(extra.length ? [{ s: "अन्य कार्य", i: src.length }, ...extra.map(r => ({ ...r, extra: 1 }))] : [])];
     let section = 0, head, no = 0, days = 0, sum = 0; const qty = {};
     const out = rows.map(r0 => {
       const i = r0.i;
       if (r0.s !== undefined) { section = 0; head = `${yi}.${i}`; return { ...r0, id: head }; }
       const id = `${yi}.${r0.extra ? "x" + r0.id : i}`, o = { ...st.ov?.[id] };
       const sel = r0.o ? (r0.f === undefined ? o : st.ov?.[r0.f])?.o || 0 : 0;      // chosen specification
-      const r = { ...r0, ...r0.o?.[sel] }, hid = !!r.hid || (r.when !== undefined && (st.ov?.[r.when]?.o || 0) !== r.is), off0 = !!(hid || r.off || r.opt || (r.by === "ha" && !st.area));
-      const x = { ...r, id, sel, lock: fixedRate(m, st.model, r), d: o.d ?? (two ? r.d.replaceAll(m.spacing, sp) : r.d), hid, off: hid || (o.off ?? off0), off0, changed: {} };
+      const r = { ...r0, ...r0.o?.[sel] }, hid = !!r.hid || (/^p\d/.test(r.by) && !driver[r.by]) || (r.when !== undefined && (st.ov?.[r.when]?.o || 0) !== r.is), off0 = !!(hid || r.off || r.opt || (r.by === "ha" && !st.area));
+      const x = { ...r, id, sel, lock: fixedRate(m, st.model, r), d: o.d ?? (two ? r.d.replaceAll(m.spacing, sp) : r.d) + (r.w && (adopt || driver.p22 && driver.p33) ? ` (${ownName})` : ""), hid, off: hid || (o.off ?? off0), off0, changed: {} };
       if (x.lock) o.r = undefined;
       if (r.pct) {
         x.rate = o.r ?? r.pct; x.base = r.of ? secs[r.of] || 0 : section; x.amt = rnd(x.base * x.rate / 100);
@@ -114,7 +117,7 @@ function estimate(norms, st) {
   });
   const years = all.slice(from), total = years.reduce((a, y) => a + y.total, 0);
   const perHa = tot === st.area ? total / st.area : years.flatMap(y => y.lines).reduce((a, l) => a + rnd(l.amt / l.ha), 0);
-  return { m, plants, fence, tot, years, secs, total, perHa, fenced: years.some(y => y.rows.some(r => r.by === "fence" && !r.off)) };
+  return { m, plants, adopt, per: plants || adopt, fence, tot, years, secs, total, perHa, fenced: years.some(y => y.rows.some(r => r.by === "fence" && !r.off)) };
 }
 
 // Regular-head works have a fixed yearly budget: the printed norm per hectare at the wage in force. Forestry and fencing are separate limits.
