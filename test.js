@@ -61,10 +61,12 @@ const extra = both[1].years.map((y, i) => y.total - both[0].years[i].total), wet
 assert(extra.slice(5).every(x => x === 0));
 const y2 = both[1].years[2].rows, wi = y2.findIndex(r => r.s === "पानी सिंचाई कार्य"); assert(y2[wi + 4].s.startsWith("सुरक्षा एवं अन्य"));
 
-// Spacing typed on the form goes into the row text. Weeding is paid by spacing, everything else by the number of plants.
+// Spacing typed on the form goes into the row text. Weeding and staking are paid by spacing, everything else by the number of plants.
 const isWeed = r => /^PCCF.* 4\.11\./.test(r.c || "") && r.d.includes("निंदाई"), weeds = (e, i) => e.years[i].rows.filter(r => isWeed(r) && !r.off), cost = a => a.reduce((t, r) => t + r.amt, 0);
 const sp = estimate(N, { ...st, area: 10, fence: 0, ov: {}, p33: 6000, p22: 10000 }), one = estimate(N, { ...st, area: 10, fence: 0, ov: {}, density: 1600 });
-assert(sp.plants === 16000 && sp.years[0].total === one.years[0].total && sp.years[0].rows.some(r => r.d?.startsWith("3×3 एवं 2×2 मी. अंतराल")));
+assert(sp.plants === 16000 && sp.years[0].rows.some(r => r.d?.includes("3×3 एवं 2×2 मी. अंतराल")));
+const stake = e => e.years.flatMap(y => y.rows).filter(r => /^PCCF (Rate )?1\.4\./.test(r.c || "") && !r.off).map(r => [r.c, r.qty, r.rate, r.amt]);
+assert.equal(one.years[0].sum - sp.years[0].sum, stake(one)[0][3] - stake(sp)[0][3] - stake(sp)[1][3]);
 [1, 2, 3].forEach(i => assert.equal(one.years[i].sum - sp.years[i].sum, cost(weeds(one, i)) - cost(weeds(sp, i))));
 // Compartment 1001: 12,000 mixed, 10,000 teak, 4,000 adopted. Weeding of a full year as in the division's estimate; the CAMPA format has no third weeding in year 4.
 const c1001 = { ...st, area: 26, fence: 3626, ny: 5, ov: {}, p33: 12000, p22: 10000, p55: 4000 };
@@ -77,6 +79,9 @@ for (const model of ["campa", "campai"]) {
   assert.equal(at(1, "अंगीकरण").amt, 20328); assert.equal(at(1, "अनुश्रवण").amt, 46800); assert.equal(at(2, "अनुश्रवण").amt, 70200);      // all as printed for 1001
   assert.equal(at(1, "एन.पी.के.").qty, 3300); assert.equal(at(2, "एन.पी.के.").qty, 3900); assert.equal(at(2, "वर्मी").qty, 15600);
 }
+// Staking as printed for 1001 (15,246 + 9,983), in every plantation table; the teak table prints its own 2×2 amount at 1.00.
+for (const model of ["campa", "campai", "t8", "t9", "t12"]) assert.deepEqual(stake(estimate(N, { ...c1001, model })), [["PCCF 1.4.3", 12000, 3.5, 15246], ["PCCF 1.4.2", 10000, 2.75, 9983]]);
+assert.deepEqual(stake(estimate(N, { ...c1001, p33: 0 })).map(r => r[2]), [2.75]); assert.deepEqual(stake(estimate(N, { ...c1001, model: "t10", ny: 3 })).map(r => r[2]), [1, 3.5]);
 // Only one spacing: one set of weeding rows. Without counts nothing of this shows, and adopted plants alone take 400 to a hectare out of the planting.
 assert.deepEqual(weeds(estimate(N, { ...c1001, p33: 0, p55: 0 }), 1).map(r => r.rate), [1.1, 1.2, 1.1]);
 assert.deepEqual(weeds(estimate(N, { ...c1001, p33: 0, p22: 0, p55: 0 }), 1).map(r => r.rate), [1.2, 2, 1.2]);
@@ -215,7 +220,7 @@ assert.equal(estimate(N, { ...nur(50000, 365), from: 2, ny: 2 }).years[0].fy, "2
 const pq = [200, 12, 30, 400], pwo = { [pw(1, "भू-जल संरक्षण कार्य (")]: { o: 1, q: pq[0] }, "1.2": { q: pq[1] }, "1.3": { q: pq[2] }, "1.4": { q: pq[3] }, "1.7": { off: false, q: 1 } }, asPwc = pwc(300, pwo).years[1].rows.slice(1, 9);
 for (const k of ["campa", "campai", "rdf", "anr", "rdbf"]) {
   const part = r => r.when && r.c !== "PCCF 3.1.6", y = N[k].years.findIndex(rows => rows.some(part)), rows = N[k].years[y], list = rows.flatMap((r, i) => part(r) ? [i] : []), [my, mi] = rows[list[0]].when.split("."), main = `${my}.${mi}`, is = rows[list[0]].is;
-  assert.equal(+my, y); assert.deepEqual(list, [...Array(7)].map((_, i) => rows.length - 7 + i));
+  assert.equal(+my, y); assert.deepEqual(list, [...Array(7)].map((_, i) => rows.length - (k.startsWith("campa") ? 8 : 7) + i));      // the 2×2 staking row came later
   const ov = { [main]: { o: is, q: pq[0], off: false } }; [1, 2, 3].forEach(i => ov[`${y}.${list[i - 1]}`] = { q: pq[i] }); ov[`${y}.${list[5]}`] = { off: false, q: 1 };
   const base = { model: k, area: 300, density: N[k].plants, fence: 0, wage: 365, esc: 0, fy: 2026 }, shown = estimate(N, { ...base, ov }).years[y].rows, at = shown.findIndex(r => r.id === main);
   assert.deepEqual(shown.slice(at, at + 8).map(r => [r.d, r.rate, r.amt]), asPwc.map(r => [r.d, r.rate, r.amt]), k);
