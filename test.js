@@ -53,7 +53,7 @@ const wet = ["रेसिस्टिविटी", "बोरवेल", "प�
 assert(both[0].years[0].rows.filter(r => wet.includes(r.id)).every(r => r.hid && r.off && !r.amt)); assert.deepEqual(both[1].years[0].rows.filter(r => wet.includes(r.id)).map(r => r.amt), [6000, 150000, 450000]);
 assert.equal(both[1].years[0].total - both[0].years[0].total, 606000);
 // Watering and pump upkeep in years 2 to 5 of the irrigated one only, as Talika 8 a year later: 5, 9+10, 6+5, 6+5 waterings of every plant at 1.82 days per 1,000 plants, pump ₹4,000 then ₹3,000/ha.
-const extra = both[1].years.map((y, i) => y.total - both[0].years[i].total), wet2 = i => both[1].years[i].rows.filter(r => r.after !== undefined && r.d && !r.hid && i > 0);
+const extra = both[1].years.map((y, i) => y.total - both[0].years[i].total), wet2 = i => both[1].years[i].rows.filter(r => r.after !== undefined && r.d && !r.hid && !r.c.startsWith("PCCF 4.11.") && i > 0);
 [[1, [5], 0], [2, [9, 10], 4000], [3, [6, 5], 3000], [4, [6, 5], 3000]].forEach(([i, n, p]) => {
   const w = wet2(i); assert.deepEqual(w.map(r => r.qty), [...n.map(x => x * 10), ...(p ? [10] : [])]); assert(w.every(r => r.rate === (r.qty === 10 && p ? p : 1.82)));
   assert(Math.abs(extra[i] - w.reduce((s, r) => s + r.amt, 0) * (1 + .05 * i)) <= 2, "watering year " + (i + 1));   // rates rise 5% a year
@@ -68,13 +68,13 @@ assert(sp.plants === 16000 && sp.years[0].rows.some(r => r.d?.includes("3×3 ए
 const stake = e => e.years.flatMap(y => y.rows).filter(r => /^PCCF (Rate )?1\.4\./.test(r.c || "") && !r.off).map(r => [r.c, r.qty, r.rate, r.amt]);
 assert.equal(one.years[0].sum - sp.years[0].sum, stake(one)[0][3] - stake(sp)[0][3] - stake(sp)[1][3]);
 [1, 2, 3].forEach(i => assert.equal(one.years[i].sum - sp.years[i].sum, cost(weeds(one, i)) - cost(weeds(sp, i))));
-// Compartment 1001: 12,000 mixed, 10,000 teak, 4,000 adopted. Weeding of a full year as in the division's estimate; the CAMPA format has no third weeding in year 4.
+// Compartment 1001: 12,000 mixed, 10,000 teak, 4,000 adopted. Weeding of a full year as in the division's estimate, year 4 included.
 const c1001 = { ...st, area: 26, fence: 3626, ny: 5, ov: {}, p33: 12000, p22: 10000, p55: 4000 };
 for (const model of ["campa", "campai"]) {
   const e = estimate(N, { ...c1001, model }), w = i => weeds(e, i);
   assert.equal(e.plants, 22000); assert.equal(e.adopt, 4000);
-  for (const i of [1, 2]) { assert.equal(cost(w(i)), 413820); assert.deepEqual(w(i).map(r => [r.c.slice(5), r.qty, r.rate]), [["4.11.1.2", 12000, 1.2], ["4.11.1.1", 10000, 1.1], ["4.11.1.4", 4000, 1.4], ["4.11.2.2", 12000, 2], ["4.11.2.1", 10000, 1.2], ["4.11.2.4", 4000, 4], ["4.11.3.2", 12000, 1.2], ["4.11.3.1", 10000, 1.1], ["4.11.3.4", 4000, 1.4]]); }
-  assert.equal(cost(w(3)), 301290); assert(w(1).every(r => r.lock));
+  for (const i of [1, 2, 3]) { assert.equal(cost(w(i)), 413820); assert.deepEqual(w(i).map(r => [r.c.slice(5), r.qty, r.rate]), [["4.11.1.2", 12000, 1.2], ["4.11.1.1", 10000, 1.1], ["4.11.1.4", 4000, 1.4], ["4.11.2.2", 12000, 2], ["4.11.2.1", 10000, 1.2], ["4.11.2.4", 4000, 4], ["4.11.3.2", 12000, 1.2], ["4.11.3.1", 10000, 1.1], ["4.11.3.4", 4000, 1.4]]); }
+  assert(w(1).every(r => r.lock));
   const at = (i, t) => e.years[i].rows.find(r => r.d?.startsWith(t) && !r.off);
   assert.equal(at(1, "अंगीकरण").amt, 20328); assert.equal(at(1, "अनुश्रवण").amt, 46800); assert.equal(at(2, "अनुश्रवण").amt, 70200);      // all as printed for 1001
   assert.equal(at(1, "एन.पी.के.").qty, 3300); assert.equal(at(2, "एन.पी.के.").qty, 3900); assert.equal(at(2, "वर्मी").qty, 15600);
